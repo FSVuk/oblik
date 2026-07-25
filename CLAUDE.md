@@ -301,6 +301,29 @@ albedo/normal, sane defaults for everything else), edit `uv_scale` / `movement_c
 `tags` / texture paths live, deprecate via tag (IDs never reused, per §7.1). The panel
 writes `materials.json` and syncs the live Terrain3D texture slots — no restart, no text
 editor. Hotkeys freeze at the end of this milestone.
+*Build notes (2026-07-25):* material-mode paint tools reuse the right-hand row
+contextually (H paint / J spray / K tint, Ctrl+drag erases tint); clicking a palette row
+or Manager "+ New" auto-switches to Material mode; picked textures are copied into
+`<world>/textures/`; unknown materials.json fields round-trip through the Manager
+(verified); the M2 paint test created region (0,1) as the two-region acceptance enabler
+(real region UI is M3).
+
+**FROZEN HOTKEYS — locked at M2 acceptance (Alex, 2026-07-25). Never move any of
+these without Alex's explicit sign-off (§2.2):**
+
+| Binding | Action |
+|---|---|
+| RMB hold + WASD, Space/C, Shift | Fly camera (up/down, boost); sculpt/paint keys inert while flying |
+| Mouse wheel | Camera speed while flying · brush size on the ground (Shift: strength) |
+| Tab | Toggle Sculpt ↔ Material (per-mode brush memory) |
+| H / J / K / L / M | Sculpt: raise / lower / smooth / flatten / mountains |
+| H / J / K | Material: paint base / spray overlay / tint (Ctrl+drag = erase tint) |
+| 1–0 | Select first ten non-deprecated materials |
+| `[` `]` (Shift+) | Brush size (strength) |
+| LMB drag | Apply active tool |
+| Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y | Undo / redo / redo |
+| Ctrl+S | Manual save |
+| F1–F8, Shift+F1–F8 | Reserved for M3 camera bookmarks |
 *Accept: create a new material entirely in-app, paint a road with it across two regions,
 tweak its `movement_cost`, tint a hillside, Tab back and forth mid-flow.*
 

@@ -1,19 +1,21 @@
 class_name StrokeHistory
 extends RefCounted
 ## Snapshot-based undo (CLAUDE.md §8). One entry per stroke: a copy of the
-## height Image of every region the brush touched, with the snapshot set
-## extended live as a stroke crosses region borders. Redo entries are inverse
-## snapshots captured at undo time. Terrain maps only — props stay outside
-## this system by design (§7.5 fence).
+## Image of the ONE map type that stroke edits (sculpt → height, paint/spray →
+## control, tint → color) for every region the brush touched, with the snapshot
+## set extended live as a stroke crosses region borders. Redo entries are
+## inverse snapshots captured at undo time. Terrain maps only — props stay
+## outside this system by design (§7.5 fence).
 
 signal depth_changed(undo_count: int, redo_count: int, cap: int)
 signal terrain_modified
 
 var _terrain: Terrain3D = null
 var _cap: int = 32
-var _undo_stack: Array[Dictionary] = []  # Vector2i -> Image (height map copy)
+var _undo_stack: Array[Dictionary] = []  # {type: MapType, maps: {Vector2i: Image}}
 var _redo_stack: Array[Dictionary] = []
-var _current: Dictionary = {}
+var _current_maps: Dictionary = {}
+var _current_type: int = Terrain3DRegion.TYPE_HEIGHT
 var _stroking: bool = false
 
 
@@ -26,9 +28,10 @@ func undo_count() -> int:
 	return _undo_stack.size()
 
 
-func begin_stroke() -> void:
+func begin_stroke(map_type: int) -> void:
 	_stroking = true
-	_current = {}
+	_current_type = map_type
+	_current_maps = {}
 
 
 ## Called before/during the stroke for the brush's current footprint —
@@ -37,20 +40,20 @@ func capture_regions_under(center: Vector3, radius: float) -> void:
 	if not _stroking:
 		return
 	for loc: Vector2i in _regions_overlapping(center, radius):
-		if _current.has(loc):
+		if _current_maps.has(loc):
 			continue
 		if not _terrain.data.has_region(loc):
 			continue
 		var region: Terrain3DRegion = _terrain.data.get_region(loc)
-		_current[loc] = region.height_map.duplicate()
+		_current_maps[loc] = region.get_map(_current_type).duplicate()
 
 
 func end_stroke() -> void:
 	_stroking = false
-	if _current.is_empty():
+	if _current_maps.is_empty():
 		return
-	_undo_stack.push_back(_current)
-	_current = {}
+	_undo_stack.push_back({"type": _current_type, "maps": _current_maps})
+	_current_maps = {}
 	while _undo_stack.size() > _cap:
 		_undo_stack.pop_front()
 	_redo_stack.clear()
@@ -81,23 +84,26 @@ func redo() -> bool:
 
 
 func _capture_current_of(entry: Dictionary) -> Dictionary:
+	var map_type: int = entry["type"]
 	var snapshot: Dictionary = {}
-	for loc: Vector2i in entry.keys():
+	for loc: Vector2i in (entry["maps"] as Dictionary).keys():
 		if _terrain.data.has_region(loc):
-			snapshot[loc] = _terrain.data.get_region(loc).height_map.duplicate()
-	return snapshot
+			snapshot[loc] = _terrain.data.get_region(loc).get_map(map_type).duplicate()
+	return {"type": map_type, "maps": snapshot}
 
 
 func _restore(entry: Dictionary) -> void:
-	for loc: Vector2i in entry.keys():
+	var map_type: int = entry["type"]
+	var maps: Dictionary = entry["maps"]
+	for loc: Vector2i in maps.keys():
 		if not _terrain.data.has_region(loc):
 			continue
 		var region: Terrain3DRegion = _terrain.data.get_region(loc)
 		# duplicate() again: the region will keep editing the assigned Image
 		# in place, and the history copy must stay pristine for redo cycles.
-		region.set_map(Terrain3DRegion.TYPE_HEIGHT, (entry[loc] as Image).duplicate())
+		region.set_map(map_type, (maps[loc] as Image).duplicate())
 		region.modified = true
-	_terrain.data.update_maps(Terrain3DRegion.TYPE_HEIGHT, true, false)
+	_terrain.data.update_maps(map_type, true, false)
 
 
 func _regions_overlapping(center: Vector3, radius: float) -> Array[Vector2i]:

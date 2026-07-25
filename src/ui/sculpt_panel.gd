@@ -4,17 +4,17 @@ extends PanelContainer
 ## with their hotkeys, size/strength/falloff sliders, undo depth and save state.
 ## Anchored bottom-left so it never collides with the Look Lab panel above.
 
-signal tool_selected(tool: TerrainEditorDriver.SculptTool)
+signal tool_selected(tool: TerrainEditorDriver.Tool)
 signal size_changed(value: float)
 signal strength_changed(value: float)
 signal gamma_changed(value: float)
 
 const TOOL_DEFS: Array = [
-	[TerrainEditorDriver.SculptTool.RAISE, "H", "Raise"],
-	[TerrainEditorDriver.SculptTool.LOWER, "J", "Lower"],
-	[TerrainEditorDriver.SculptTool.SMOOTH, "K", "Smooth"],
-	[TerrainEditorDriver.SculptTool.FLATTEN, "L", "Flatten"],
-	[TerrainEditorDriver.SculptTool.MOUNTAIN, "M", "Mountains"],
+	[TerrainEditorDriver.Tool.RAISE, "H", "Raise"],
+	[TerrainEditorDriver.Tool.LOWER, "J", "Lower"],
+	[TerrainEditorDriver.Tool.SMOOTH, "K", "Smooth"],
+	[TerrainEditorDriver.Tool.FLATTEN, "L", "Flatten"],
+	[TerrainEditorDriver.Tool.MOUNTAIN, "M", "Mountains"],
 ]
 
 var _tool_buttons: Dictionary = {}  # SculptTool -> Button
@@ -90,7 +90,7 @@ func _ready() -> void:
 	status.add_child(_dirty_label)
 
 	var hints := Label.new()
-	hints.text = "LMB: sculpt · [ ]: size · Shift+[ ]: strength · wheel: size · Ctrl+Z/Y: undo/redo · Ctrl+S: save"
+	hints.text = "LMB: sculpt · [ ]/wheel: size · Shift+[ ]: strength · Ctrl+Z/Y: undo/redo · Ctrl+S: save · Tab: paint mode"
 	hints.add_theme_font_size_override("font_size", 11)
 	hints.modulate = Color(1, 1, 1, 0.55)
 	box.add_child(hints)
@@ -128,7 +128,7 @@ func sync_brush(brush: BrushState) -> void:
 	_gamma_label.text = "Falloff  %.2f" % brush.gamma
 
 
-func sync_tool(tool: TerrainEditorDriver.SculptTool) -> void:
+func sync_tool(tool: TerrainEditorDriver.Tool) -> void:
 	var button: Button = _tool_buttons.get(tool)
 	if button != null:
 		button.set_pressed_no_signal(true)

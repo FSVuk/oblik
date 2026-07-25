@@ -1,4 +1,4 @@
-[gd_scene load_steps=10 format=3]
+[gd_scene load_steps=14 format=3]
 
 [ext_resource type="Script" path="res://src/main.gd" id="1"]
 [ext_resource type="Script" path="res://src/camera/fly_camera.gd" id="2"]
@@ -9,6 +9,10 @@
 [ext_resource type="Script" path="res://src/modes/sculpt_mode.gd" id="7"]
 [ext_resource type="Script" path="res://src/io/autosave.gd" id="8"]
 [ext_resource type="Script" path="res://src/ui/sculpt_panel.gd" id="9"]
+[ext_resource type="Script" path="res://src/modes/material_mode.gd" id="10"]
+[ext_resource type="Script" path="res://src/ui/material_panel.gd" id="11"]
+[ext_resource type="Script" path="res://src/ui/material_manager.gd" id="12"]
+[ext_resource type="Script" path="res://src/ui/right_dock.gd" id="13"]
 
 [node name="Main" type="Node3D"]
 script = ExtResource("1")
@@ -26,6 +30,9 @@ script = ExtResource("6")
 [node name="SculptMode" type="Node" parent="."]
 script = ExtResource("7")
 
+[node name="MaterialMode" type="Node" parent="."]
+script = ExtResource("10")
+
 [node name="Autosave" type="Node" parent="."]
 script = ExtResource("8")
 
@@ -34,11 +41,22 @@ script = ExtResource("8")
 [node name="LookLabPanel" type="PanelContainer" parent="UI"]
 script = ExtResource("3")
 
-[node name="PaletteDock" type="PanelContainer" parent="UI"]
+[node name="RightDock" type="MarginContainer" parent="UI"]
+script = ExtResource("13")
+
+[node name="Column" type="VBoxContainer" parent="UI/RightDock"]
+
+[node name="PaletteDock" type="PanelContainer" parent="UI/RightDock/Column"]
 script = ExtResource("4")
+
+[node name="MaterialManager" type="PanelContainer" parent="UI/RightDock/Column"]
+script = ExtResource("12")
 
 [node name="SculptPanel" type="PanelContainer" parent="UI"]
 script = ExtResource("9")
+
+[node name="MaterialPanel" type="PanelContainer" parent="UI"]
+script = ExtResource("11")
 
 [node name="Toasts" type="VBoxContainer" parent="UI"]
 script = ExtResource("5")

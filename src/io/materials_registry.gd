@@ -9,10 +9,12 @@ signal materials_changed(defs: Array[MaterialDef])
 signal load_warning(message: String)
 
 const POLL_SECONDS: float = 1.0
+const TEXTURES_SUBDIR: String = "textures"
 
 var _world_dir: String = ""
 var _terrain: Terrain3D = null
 var _defs: Array[MaterialDef] = []
+var _doc_raw: Dictionary = {}          # top-level json minus materials — round-trips
 var _albedo_textures: Dictionary = {}  # id (int) -> Texture2D, for the palette UI
 var _watched_mtimes: Dictionary = {}   # abs path (String) -> mtime (int)
 var _fallback_image: Image = null
@@ -35,8 +37,82 @@ func get_defs() -> Array[MaterialDef]:
 	return _defs
 
 
+func get_def(id: int) -> MaterialDef:
+	for def: MaterialDef in _defs:
+		if def.id == id:
+			return def
+	return null
+
+
 func get_albedo_texture(id: int) -> Texture2D:
 	return _albedo_textures.get(id)
+
+
+## --- Write path (Material Manager, §9 M2) -------------------------------
+## The Manager only ever writes materials.json; loading back through the same
+## code path as external edits keeps in-app and hand-editing equivalent.
+
+func save_materials() -> bool:
+	var doc: Dictionary = _doc_raw.duplicate(true)
+	doc["version"] = int(doc.get("version", 1))
+	var out_materials: Array = []
+	for def: MaterialDef in _defs:
+		out_materials.append(def.to_dict())
+	doc["materials"] = out_materials
+	var file := FileAccess.open(_json_path(), FileAccess.WRITE)
+	if file == null:
+		load_warning.emit("cannot write materials.json (error %d)" % FileAccess.get_open_error())
+		return false
+	file.store_string(JSON.stringify(doc, "  "))
+	file.close()
+	load_and_apply()
+	return true
+
+
+## Next unused ID 0-31; IDs are forever, deprecated ones stay occupied (§7.1).
+func next_free_id() -> int:
+	for candidate: int in MaterialDef.MAX_ID + 1:
+		if get_def(candidate) == null:
+			return candidate
+	return -1
+
+
+func create_material() -> int:
+	var id: int = next_free_id()
+	if id < 0:
+		load_warning.emit("All 32 material IDs are in use — deprecate instead of deleting (§7.1)")
+		return -1
+	var def := MaterialDef.new()
+	def.id = id
+	def.name = "material_%d" % id
+	def.uv_scale = 0.1
+	_defs.append(def)
+	_defs.sort_custom(func(a: MaterialDef, b: MaterialDef) -> bool: return a.id < b.id)
+	save_materials()
+	return id
+
+
+## Bring an external texture into the world dir (worlds are self-contained,
+## §7.1 paths are world-relative). Returns the relative path, or "" on failure.
+func import_texture(source_abs: String) -> String:
+	var tex_dir: String = _world_dir.path_join(TEXTURES_SUBDIR)
+	if source_abs.begins_with(_world_dir):
+		return source_abs.trim_prefix(_world_dir).trim_prefix("/")
+	if DirAccess.make_dir_recursive_absolute(tex_dir) != OK:
+		load_warning.emit("cannot create %s" % tex_dir)
+		return ""
+	var file_name: String = source_abs.get_file()
+	var dest: String = tex_dir.path_join(file_name)
+	var suffix: int = 2
+	while FileAccess.file_exists(dest) and not FileAccess.get_file_as_bytes(dest) == FileAccess.get_file_as_bytes(source_abs):
+		dest = tex_dir.path_join("%s_%d.%s" % [
+			file_name.get_basename(), suffix, file_name.get_extension()])
+		suffix += 1
+	if not FileAccess.file_exists(dest):
+		if DirAccess.copy_absolute(source_abs, dest) != OK:
+			load_warning.emit("failed to copy %s into the world dir" % file_name)
+			return ""
+	return TEXTURES_SUBDIR + "/" + dest.get_file()
 
 
 func load_and_apply() -> void:
@@ -54,6 +130,8 @@ func load_and_apply() -> void:
 		load_warning.emit("materials.json malformed — keeping previous materials")
 		return
 
+	_doc_raw = (parsed as Dictionary).duplicate(true)
+	_doc_raw.erase("materials")
 	var new_defs: Array[MaterialDef] = []
 	var seen_ids: Dictionary = {}
 	for entry: Variant in (parsed["materials"] as Array):

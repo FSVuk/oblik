@@ -15,11 +15,14 @@ const GROUND_LIFT: float = 0.35
 const RING_ALPHA: float = 0.85
 
 const TOOL_COLORS: Dictionary = {
-	TerrainEditorDriver.SculptTool.RAISE: Color(0.55, 0.95, 0.55),
-	TerrainEditorDriver.SculptTool.LOWER: Color(0.95, 0.60, 0.45),
-	TerrainEditorDriver.SculptTool.SMOOTH: Color(0.60, 0.75, 0.95),
-	TerrainEditorDriver.SculptTool.FLATTEN: Color(0.95, 0.90, 0.50),
-	TerrainEditorDriver.SculptTool.MOUNTAIN: Color(0.85, 0.60, 0.95),
+	TerrainEditorDriver.Tool.RAISE: Color(0.55, 0.95, 0.55),
+	TerrainEditorDriver.Tool.LOWER: Color(0.95, 0.60, 0.45),
+	TerrainEditorDriver.Tool.SMOOTH: Color(0.60, 0.75, 0.95),
+	TerrainEditorDriver.Tool.FLATTEN: Color(0.95, 0.90, 0.50),
+	TerrainEditorDriver.Tool.MOUNTAIN: Color(0.85, 0.60, 0.95),
+	TerrainEditorDriver.Tool.PAINT_BASE: Color(0.95, 0.75, 0.35),
+	TerrainEditorDriver.Tool.SPRAY_OVERLAY: Color(0.45, 0.90, 0.80),
+	TerrainEditorDriver.Tool.TINT: Color(0.95, 0.55, 0.75),
 }
 
 var _terrain: Terrain3D = null
@@ -45,7 +48,7 @@ func _ready() -> void:
 
 ## One call per frame from SculptMode with the complete cursor state.
 func update_state(hit: Vector3, valid: bool, size_m: float,
-		tool: TerrainEditorDriver.SculptTool, _brush_texture: Texture2D) -> void:
+		tool: TerrainEditorDriver.Tool, _brush_texture: Texture2D) -> void:
 	visible = valid
 	if not valid or _terrain == null:
 		return

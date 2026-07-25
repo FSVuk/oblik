@@ -1,36 +1,33 @@
 class_name PaletteDock
 extends PanelContainer
-## Read-only material palette generated from materials.json (CLAUDE.md §7.1).
-## M0: displays id, swatch, name, movement_cost and rebuilds on hot-reload.
-## Painting hotkeys and selection arrive with M2.
+## Material palette generated from materials.json (CLAUDE.md §7.1). M2: rows
+## are clickable, the first ten non-deprecated materials wear their 1-0 hotkey
+## badge, and the selected material is highlighted. Deprecated entries stay
+## visible but dimmed and unbound (IDs are forever). Layout is owned by the
+## RightDock container.
+
+signal material_clicked(id: int)
 
 var _rows: VBoxContainer
+var _selected_id: int = -1
+var _row_buttons: Dictionary = {}  # id -> Button
 
 
 func _ready() -> void:
-	anchor_left = 1.0
-	anchor_right = 1.0
-	anchor_top = 0.0
-	anchor_bottom = 0.0
-	offset_left = -12.0
-	offset_right = -12.0
-	offset_top = 12.0
-	offset_bottom = 12.0
-	grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	grow_vertical = Control.GROW_DIRECTION_END
-
 	var margin := MarginContainer.new()
 	for side: String in ["left", "right", "top", "bottom"]:
 		margin.add_theme_constant_override("margin_" + side, 10)
 	add_child(margin)
 	_rows = VBoxContainer.new()
-	_rows.add_theme_constant_override("separation", 4)
+	_rows.add_theme_constant_override("separation", 2)
 	margin.add_child(_rows)
 
 
-func rebuild(defs: Array[MaterialDef], registry: MaterialsRegistry) -> void:
+func rebuild(defs: Array[MaterialDef], registry: MaterialsRegistry,
+		hotkey_slots: Array[MaterialDef]) -> void:
 	for child: Node in _rows.get_children():
 		child.queue_free()
+	_row_buttons.clear()
 
 	var header := Label.new()
 	header.text = "Materials — hot-reloads from materials.json"
@@ -38,9 +35,32 @@ func rebuild(defs: Array[MaterialDef], registry: MaterialsRegistry) -> void:
 	header.modulate = Color(1, 1, 1, 0.75)
 	_rows.add_child(header)
 
+	var hotkey_of: Dictionary = {}
+	for slot: int in hotkey_slots.size():
+		hotkey_of[hotkey_slots[slot].id] = "1234567890"[slot]
+
 	for def: MaterialDef in defs:
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 8)
+		var row := Button.new()
+		row.flat = true
+		row.focus_mode = Control.FOCUS_NONE
+		row.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		row.pressed.connect(func() -> void: material_clicked.emit(def.id))
+		_rows.add_child(row)
+		_row_buttons[def.id] = row
+
+		var content := HBoxContainer.new()
+		content.add_theme_constant_override("separation", 8)
+		content.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(content)
+		content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		content.offset_left = 4.0
+
+		var key_label := Label.new()
+		key_label.text = str(hotkey_of.get(def.id, " "))
+		key_label.custom_minimum_size = Vector2(14, 0)
+		key_label.add_theme_font_size_override("font_size", 12)
+		key_label.modulate = Color(1.0, 0.9, 0.55, 0.9)
+		content.add_child(key_label)
 
 		var swatch := TextureRect.new()
 		swatch.custom_minimum_size = Vector2(22, 22)
@@ -48,18 +68,32 @@ func rebuild(defs: Array[MaterialDef], registry: MaterialsRegistry) -> void:
 		swatch.stretch_mode = TextureRect.STRETCH_SCALE
 		swatch.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		swatch.texture = registry.get_albedo_texture(def.id)
-		row.add_child(swatch)
+		content.add_child(swatch)
 
 		var name_label := Label.new()
 		name_label.text = "%d  %s" % [def.id, def.name]
-		if def.is_deprecated():
-			name_label.modulate = Color(1, 1, 1, 0.4)
-		row.add_child(name_label)
+		content.add_child(name_label)
 
 		var cost_label := Label.new()
 		cost_label.text = "cost %.1f" % def.movement_cost
 		cost_label.add_theme_font_size_override("font_size", 11)
 		cost_label.modulate = Color(1, 1, 1, 0.55)
-		row.add_child(cost_label)
+		content.add_child(cost_label)
 
-		_rows.add_child(row)
+		if def.is_deprecated():
+			row.modulate = Color(1, 1, 1, 0.35)
+
+		# Button min size must contain the manually-parented content row.
+		row.custom_minimum_size = Vector2(0, 26)
+
+	set_selection(_selected_id)
+
+
+func set_selection(id: int) -> void:
+	_selected_id = id
+	for row_id: int in _row_buttons.keys():
+		var row: Button = _row_buttons[row_id]
+		if row_id == id:
+			row.self_modulate = Color(1.6, 1.5, 1.0)
+		else:
+			row.self_modulate = Color.WHITE

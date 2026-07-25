@@ -31,6 +31,14 @@ var sculpt_size: float = 30.0
 var sculpt_strength: float = 0.4
 var sculpt_gamma: float = 1.0
 
+var active_mode: int = 0  # 0 sculpt, 1 material
+var mat_tool: int = 5     # TerrainEditorDriver.Tool.PAINT_BASE
+var mat_size: float = 12.0
+var mat_strength: float = 0.5
+var mat_gamma: float = 1.0
+var selected_material: int = 0
+var tint_color: Color = Color(0.8, 0.35, 0.25)
+
 
 static func settings_path() -> String:
 	if OS.has_feature("editor"):
@@ -77,6 +85,15 @@ func save() -> void:
 			"strength": sculpt_strength,
 			"gamma": sculpt_gamma,
 		},
+		"material": {
+			"tool": mat_tool,
+			"size": mat_size,
+			"strength": mat_strength,
+			"gamma": mat_gamma,
+			"selected": selected_material,
+			"tint_color": tint_color.to_html(false),
+		},
+		"active_mode": active_mode,
 	}
 	var file := FileAccess.open(settings_path(), FileAccess.WRITE)
 	if file == null:
@@ -107,10 +124,18 @@ func _apply_dict(d: Dictionary) -> void:
 	ll_environment_on = bool(look.get("environment_on", ll_environment_on))
 	ll_fog_on = bool(look.get("fog_on", ll_fog_on))
 	var sculpt: Dictionary = d.get("sculpt", {})
-	sculpt_tool = clampi(int(sculpt.get("tool", sculpt_tool)), 0, TerrainEditorDriver.SculptTool.size() - 1)
+	sculpt_tool = clampi(int(sculpt.get("tool", sculpt_tool)), 0, TerrainEditorDriver.Tool.size() - 1)
 	sculpt_size = float(sculpt.get("size", sculpt_size))
 	sculpt_strength = float(sculpt.get("strength", sculpt_strength))
 	sculpt_gamma = float(sculpt.get("gamma", sculpt_gamma))
+	var material: Dictionary = d.get("material", {})
+	mat_tool = clampi(int(material.get("tool", mat_tool)), 0, TerrainEditorDriver.Tool.size() - 1)
+	mat_size = float(material.get("size", mat_size))
+	mat_strength = float(material.get("strength", mat_strength))
+	mat_gamma = float(material.get("gamma", mat_gamma))
+	selected_material = clampi(int(material.get("selected", selected_material)), 0, MaterialDef.MAX_ID)
+	tint_color = Color.from_string(str(material.get("tint_color", "")), tint_color)
+	active_mode = clampi(int(d.get("active_mode", active_mode)), 0, 1)
 
 
 static func _read_json(path: String) -> Dictionary:
