@@ -1,7 +1,7 @@
 class_name IconFactory
 extends RefCounted
 ## Procedural 24px pixel-art icons for the mode bar — generated like every
-## other asset in Zemljar, nearest-filtered, chunky outlines. No icon files.
+## other asset in Oblik, nearest-filtered, chunky outlines. No icon files.
 
 const SIZE: int = 24
 const OUTLINE := Color("1c1c1c")

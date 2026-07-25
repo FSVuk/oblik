@@ -86,7 +86,7 @@ func export_bundle(terrain: Terrain3D, world_dir: String, export_dir: String,
 		FileAccess.get_file_as_string(world_dir.path_join("materials.json")))
 	var manifest: Dictionary = {
 		"format_version": FORMAT_VERSION,
-		"generator": "zemljar",
+		"generator": "oblik",
 		"vertex_spacing": spacing,
 		"region_size": region_size,
 		"export_rect": {

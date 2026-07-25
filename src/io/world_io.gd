@@ -1,7 +1,7 @@
 class_name WorldIO
 extends RefCounted
 ## World open/create (CLAUDE.md §4, §9 M0). The world dir is the single source of
-## truth shared with vz-godot; Zemljar owns all writes to it. Region size 1024 and
+## truth shared with vz-godot; Oblik owns all writes to it. Region size 1024 and
 ## the M0 test heightmap import both live here. All Terrain3D calls verified
 ## against the vendored 1.0.2 demo/editor scripts and the stable API docs.
 

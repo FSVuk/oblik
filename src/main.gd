@@ -356,7 +356,7 @@ func _on_reset_requested() -> void:
 		"Reset %s?\n\nTerrain, props and water volumes are wiped back to fresh hills.\n" +
 		"Your materials and textures are KEPT.\nThe current state is backed up to %s first.%s") % [
 		"the PUBLISHED VANZEMALA WORLD" if on_vz else "'%s'" % _settings.world_data_path.get_file(),
-		"Zemljar-worlds\\_vz_backups\\slot-1" if on_vz else ".backups\\slot-1",
+		"Oblik-worlds\\_vz_backups\\slot-1" if on_vz else ".backups\\slot-1",
 		"\n\nThis is the world the game reads." if on_vz else ""]
 	_reset_dialog.popup_centered()
 
@@ -398,7 +398,7 @@ func _on_publish_requested() -> void:
 		return
 	_publish_dialog.dialog_text = (
 		"Replace the published Vanzemala world with this sandbox?\n\n" +
-		"The current VZ world is backed up to Zemljar-worlds\\_vz_backups\\slot-1 first.\n" +
+		"The current VZ world is backed up to Oblik-worlds\\_vz_backups\\slot-1 first.\n" +
 		"The game and exporter will see the new world immediately.")
 	_publish_dialog.popup_centered()
 
@@ -839,7 +839,7 @@ func _process(_delta: float) -> void:
 func _save_screenshot(path: String) -> void:
 	var img: Image = get_viewport().get_texture().get_image()
 	var err: Error = img.save_png(path)
-	print("Zemljar screenshot -> %s (%s)" % [path, error_string(err)])
+	print("Oblik screenshot -> %s (%s)" % [path, error_string(err)])
 
 
 func _notification(what: int) -> void:
@@ -1145,7 +1145,7 @@ func _run_headless_export(export_dir: String) -> void:
 	if not export_dir.is_empty():
 		_settings.export_path = export_dir
 	var report: Dictionary = await _export_now()
-	print("ZEMLJAR EXPORT %s" % JSON.stringify(report))
+	print("OBLIK EXPORT %s" % JSON.stringify(report))
 	get_tree().quit(0 if report["ok"] else 1)
 
 

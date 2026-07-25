@@ -12,7 +12,7 @@ var world_data_path: String = ""
 var export_path: String = ""
 ## The published truth (M5 workspaces): publish/import target, never a sandbox.
 var vz_world_path: String = "C:/Users/alexa/Documents/Vanzemla/godot/world/terrain"
-var sandbox_root: String = "C:/Users/alexa/Documents/Zemljar-worlds"
+var sandbox_root: String = "C:/Users/alexa/Documents/Oblik-worlds"
 var world_cameras: Dictionary = {}  # normalized world path -> 12-float array
 var autosave_minutes: float = 3.0
 var undo_history: int = 32

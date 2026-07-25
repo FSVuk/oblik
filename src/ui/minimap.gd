@@ -111,7 +111,7 @@ func _ready() -> void:
 	box.add_child(world_buttons)
 	var new_button := Button.new()
 	new_button.text = "New"
-	new_button.tooltip_text = "Create an empty sandbox world in Zemljar-worlds"
+	new_button.tooltip_text = "Create an empty sandbox world in Oblik-worlds"
 	new_button.focus_mode = Control.FOCUS_NONE
 	new_button.pressed.connect(func() -> void: new_world_requested.emit())
 	world_buttons.add_child(new_button)

@@ -4,7 +4,7 @@ extends RefCounted
 ## slots. Session backups run once per world per session, lazily before the
 ## first disk write. Publish backups run unconditionally.
 ##
-## Routing rule: Zemljar never creates NEW directories inside the vz-godot
+## Routing rule: Oblik never creates NEW directories inside the vz-godot
 ## repo — the VZ world's backups go to <sandbox_root>/_vz_backups/, sandbox
 ## worlds get <world>/.backups/.
 

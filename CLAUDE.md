@@ -1,21 +1,22 @@
-# CLAUDE.md — Zemljar (Земљар)
+# CLAUDE.md — Oblik (Облик)
 
-> **Zemljar** (*ZEM-lyar*): a coined South Slavic trade-name — *zemlja* (earth) + *-ar*
-> (artisan suffix, as in *zidar*/mason, *klesar*/stonecarver). The earth-wright.
-> The zemljar carves the zemlja to make the zemljovid (the map).
+> **Oblik** (*OH-blik*): South Slavic for "shape, form". The tool that gives the
+> *zemlja* (earth) its *oblik* — carving raw ground into the *zemljovid* (the map).
+> (Renamed from "Zemljar" pre-publication, 2026-07-25 — that coinage collided
+> with a real surname.)
 
-Zemljar is the internal terrain editor for **Vanzemala**, a Kenshi-inspired tactics RPG
+Oblik is the internal terrain editor for **Vanzemala**, a Kenshi-inspired tactics RPG
 (Godot frontend, Rust simulation backend). Read this entire file before your first action
 in this repo.
 
 ---
 
-## 1. What Zemljar is — and is not
+## 1. What Oblik is — and is not
 
 **Is:**
 - A standalone desktop app for one user (Alex) to sculpt and paint the Vanzemala world.
 - A Godot 4 project whose "game" is the editor. Terrain3D is the terrain engine underneath;
-  Zemljar is a custom UI and workflow layer driving Terrain3D's runtime API.
+  Oblik is a custom UI and workflow layer driving Terrain3D's runtime API.
 - The **only writer** of the shared terrain data. The game (vz-godot) and the sim exporter
   are readers.
 
@@ -31,7 +32,7 @@ in this repo.
 
 ## 2. Prime directive: the Tired-Alex Test
 
-Alex uses Zemljar in short evening sessions after 8–10 hour workdays. Every feature and
+Alex uses Oblik in short evening sessions after 8–10 hour workdays. Every feature and
 every UI decision must pass this test:
 
 > **Can a mentally exhausted person open the app cold after two weeks away and be
@@ -67,27 +68,27 @@ Consequences, in priority order:
 
 ## 4. Architecture: one repo, two doors
 
-- **Door 1 — the exported binary** (`zemljar` / `zemljar.exe`): Alex's daily driver. One
+- **Door 1 — the exported binary** (`oblik` / `oblik.exe`): Alex's daily driver. One
   window: 3D viewport + tool UI. This is the product.
 - **Door 2 — the project opened in the Godot editor**: the development workbench and
-  "Look Lab" for shader/lighting experiments on throwaway scenes. Free because Zemljar is
+  "Look Lab" for shader/lighting experiments on throwaway scenes. Free because Oblik is
   a Godot project; requires no plugin work.
 
-Process model: Zemljar and the Godot editor (open on vz-godot) may run simultaneously —
-they are independent processes sharing a data directory on disk. **Convention: Zemljar owns
+Process model: Oblik and the Godot editor (open on vz-godot) may run simultaneously —
+they are independent processes sharing a data directory on disk. **Convention: Oblik owns
 all writes to terrain data.** Never build anything that assumes exclusive filesystem locks.
 
 Data flow:
 
 ```
-materials.json ──▶ Zemljar (author: sculpt / paint / tint)
+materials.json ──▶ Oblik (author: sculpt / paint / tint)
                       │
                       ▼
         Terrain3D region files  ◀── single source of truth (shared world dir)
                       │
         ┌─────────────┴─────────────┐
         ▼                           ▼
-  vz-godot loads natively     Zemljar exporter ──▶ export bundle (§7.3)
+  vz-godot loads natively     Oblik exporter ──▶ export bundle (§7.3)
   (same Terrain3D data)                                  │
                                                          ▼
                                         vz-sim (Rust) reads EXR/PNG/JSON only.
@@ -99,7 +100,7 @@ materials.json ──▶ Zemljar (author: sculpt / paint / tint)
 ## 5. Repo layout
 
 ```
-zemljar/
+oblik/
 ├── CLAUDE.md                  # this file
 ├── KNOWN_ISSUES.md            # Terrain3D quirks + our workarounds
 ├── project.godot
@@ -146,7 +147,7 @@ Verified touchpoints:
   `get_control_scale(gpos)`, `get_color(gpos)`. Out-of-region queries return NAN/UINT32_MAX
   sentinels — always handle them.
 - **Texture slots** — managed through `Terrain3DAssets` holding `Terrain3DTextureAsset`
-  entries; **slot index = material ID (0–31)**. Zemljar rebuilds/updates this list from
+  entries; **slot index = material ID (0–31)**. Oblik rebuilds/updates this list from
   `materials.json` on load and on any change (verify exact asset API names in docs first).
 - **Bulk / procedural edits** — `set_pixel` is fine for a few pixels; for thousands, get the
   region (`Terrain3DRegion.get_map(type)`), edit the `Image` directly, then call
@@ -197,7 +198,7 @@ Rules:
   the **Material Manager panel** is the primary create/edit path — it writes this file, so
   hand-editing stays possible but never required. Painting a material and authoring its
   gameplay metadata are the same act; there is no second bookkeeping step.
-- Zemljar wires existing texture *files* into material slots; it does not author the texture
+- Oblik wires existing texture *files* into material slots; it does not author the texture
   images themselves (those come from Justin, CC0 packs, or an image editor).
 - Schema is extensible (footstep audio, dust color, etc. later) — extend, don't break.
 
@@ -357,7 +358,7 @@ round-trip test in CI-style script: export → fresh world → import → height
 *Accept: run export, open `height.exr` in an image viewer, hand the bundle path to David.*
 *Build notes (2026-07-25):* world_manifest gained an approved `"water"` array (analytic
 rects from water.json); `material_id.png` uses void_value 255 for in-rect pixels outside
-any region; headless CLI: `zemljar.exe --headless -- export=<dir>` (plus `worlddir=` /
+any region; headless CLI: `oblik.exe --headless -- export=<dir>` (plus `worlddir=` /
 `skipbootstrap=` CI overrides — worlddir boots never write settings.json); determinism
 verified by hash-identical repeat exports; round-trip max height diff ~5e-14.
 **UI restructure shipped with M4 (Alex-requested):** top mode bar (icon buttons:
@@ -375,11 +376,11 @@ produces **zero** new friction notes.
   camera, optional follow-cam, ground-snap via `get_height`. Fenced hard: no
   persistence, no export, no undo, no AI beyond straight-line walk — reuses the §7.5
   dummy_person mesh read-only. Not gameplay code; a measuring instrument.
-- **World workspaces**: sandboxes in `Documents/Zemljar-worlds/<name>/`; in-app
+- **World workspaces**: sandboxes in `Documents/Oblik-worlds/<name>/`; in-app
   switcher in the map panel (Worlds section); Import VZ = full copy into a new
   sandbox; **Publish = full replace of the VZ terrain dir** via rename-swap
   (Windows-lock-safe abort) after an unconditional backup to
-  `Zemljar-worlds/_vz_backups/slot-1..3`. Zemljar never creates new directories
+  `Oblik-worlds/_vz_backups/slot-1..3`. Oblik never creates new directories
   inside the vz-godot repo — sandbox session backups live in `<world>/.backups/`
   (3 slots, rotated once per session before the first disk write). `settings.json`
   fields: `vz_world_path`, `sandbox_root`, `world_cameras` (per-world camera memory).
@@ -445,7 +446,7 @@ Terrain3D instancer scatter brushes (rocks, dead trees); hole punching + cave me
 
 - [x] **Godot version pin** — **4.6** (vz-godot's `project.godot` pins `4.6` + GL
       Compatibility; Alex's binary is 4.6.1-stable at `C:\Users\alexa\Documents\Godot\godot.exe`).
-      Zemljar mirrors both the pin and the **gl_compatibility** rendering method for look
+      Oblik mirrors both the pin and the **gl_compatibility** rendering method for look
       parity with the game. Hard rule stands: not 4.7+ until Terrain3D confirms support.
 - [x] **World data path** — confirmed by Alex: terrain data in
       `C:/Users/alexa/Documents/Vanzemla/godot/world/terrain`, export bundle in

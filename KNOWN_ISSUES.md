@@ -61,17 +61,17 @@ Entry format:
 - **Render layer 32 is reserved** by `terrain.get_intersection()` for its raycast
   mechanism — never put app geometry on that layer (CLAUDE.md §6).
 - **Terrain3D's built-in undo binds to the Godot editor's UndoRedo** and does nothing
-  at runtime. Undo is Zemljar's own snapshot system (CLAUDE.md §8).
+  at runtime. Undo is Oblik's own snapshot system (CLAUDE.md §8).
 - **`region_size` is a `RegionSize` enum**; assigning the int `1024` is valid
   (enum values equal the sizes — verified in the shipped CodeGenerated demo).
 - **Persistence**: setting `Terrain3D.data_directory` loads any region files found
   there; saving goes through `Terrain3DData.save_directory(dir)`.
 - **`vertex_spacing` is a node property, not stored in region files.** Until it is
-  frozen after M0's look tests, Zemljar records the working value in `settings.json`
+  frozen after M0's look tests, Oblik records the working value in `settings.json`
   (`look_lab.vertex_spacing`); after freeze it becomes a code constant and an export
   manifest field.
 - **GL Compatibility renderer** is fully supported by Terrain3D 1.0 on Godot 4.4+
-  (shader preprocessor overrides `fma()` / `dFdxCoarse()` internally). Zemljar runs
+  (shader preprocessor overrides `fma()` / `dFdxCoarse()` internally). Oblik runs
   Compatibility to match vz-godot.
 - **`brush_data["strength"]` is a percent** — the plugin's slider is 1–100
   (default 33, larger allowed), not 0–1. `TerrainEditorDriver` multiplies our human
