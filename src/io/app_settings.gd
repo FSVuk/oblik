@@ -21,10 +21,12 @@ var camera_transform: Transform3D = Transform3D.IDENTITY
 
 var hotkey_overrides: Dictionary = {}
 
-var ll_vertex_spacing: float = 1.0
 var ll_nearest_filter: bool = true
 var ll_environment_on: bool = true
 var ll_fog_on: bool = true
+var ll_panel_visible: bool = false
+var ui_materials_visible: bool = true
+var ui_minimap_visible: bool = true
 
 var sculpt_tool: int = 0
 var sculpt_size: float = 30.0
@@ -75,10 +77,10 @@ func save() -> void:
 		},
 		"hotkey_overrides": hotkey_overrides,
 		"look_lab": {
-			"vertex_spacing": ll_vertex_spacing,
 			"nearest_filter": ll_nearest_filter,
 			"environment_on": ll_environment_on,
 			"fog_on": ll_fog_on,
+			"panel_visible": ll_panel_visible,
 		},
 		"sculpt": {
 			"tool": sculpt_tool,
@@ -95,6 +97,10 @@ func save() -> void:
 			"tint_color": tint_color.to_html(false),
 		},
 		"active_mode": active_mode,
+		"ui": {
+			"materials_visible": ui_materials_visible,
+			"minimap_visible": ui_minimap_visible,
+		},
 		"bookmarks": bookmarks.duplicate(),
 	}
 	var file := FileAccess.open(settings_path(), FileAccess.WRITE)
@@ -121,10 +127,10 @@ func _apply_dict(d: Dictionary) -> void:
 		has_camera_transform = true
 	hotkey_overrides = d.get("hotkey_overrides", {})
 	var look: Dictionary = d.get("look_lab", {})
-	ll_vertex_spacing = float(look.get("vertex_spacing", ll_vertex_spacing))
 	ll_nearest_filter = bool(look.get("nearest_filter", ll_nearest_filter))
 	ll_environment_on = bool(look.get("environment_on", ll_environment_on))
 	ll_fog_on = bool(look.get("fog_on", ll_fog_on))
+	ll_panel_visible = bool(look.get("panel_visible", ll_panel_visible))
 	var sculpt: Dictionary = d.get("sculpt", {})
 	sculpt_tool = clampi(int(sculpt.get("tool", sculpt_tool)), 0, TerrainEditorDriver.Tool.size() - 1)
 	sculpt_size = float(sculpt.get("size", sculpt_size))
@@ -138,6 +144,9 @@ func _apply_dict(d: Dictionary) -> void:
 	selected_material = clampi(int(material.get("selected", selected_material)), 0, MaterialDef.MAX_ID)
 	tint_color = Color.from_string(str(material.get("tint_color", "")), tint_color)
 	active_mode = clampi(int(d.get("active_mode", active_mode)), 0, 2)
+	var ui: Dictionary = d.get("ui", {})
+	ui_materials_visible = bool(ui.get("materials_visible", ui_materials_visible))
+	ui_minimap_visible = bool(ui.get("minimap_visible", ui_minimap_visible))
 	var marks: Variant = d.get("bookmarks", [])
 	if marks is Array:
 		for i: int in mini((marks as Array).size(), bookmarks.size()):

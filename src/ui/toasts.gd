@@ -34,8 +34,9 @@ func show_toast(message: String, warning: bool = false) -> void:
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	label.add_theme_constant_override("outline_size", 5)
 	label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
-	if warning:
-		label.add_theme_color_override("font_color", WARN_COLOR)
+	# Toasts float over the 3D world — keep white-on-outline regardless of the
+	# silver UI theme.
+	label.add_theme_color_override("font_color", WARN_COLOR if warning else Color.WHITE)
 	add_child(label)
 	var tween: Tween = label.create_tween()
 	tween.tween_interval(HOLD_SECONDS)

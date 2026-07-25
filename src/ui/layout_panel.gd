@@ -1,8 +1,7 @@
 class_name LayoutPanel
 extends PanelContainer
-## Bottom-left panel for Layout mode (P): the §7.5 kit + water volume kinds,
-## current selection readout, and water sizing spinners. Swaps places with the
-## sculpt/material panels.
+## Layout sub-bar: full-width strip under the mode bar. Kind buttons +
+## selection readout + water sizing — status in the mode bar, hints in tooltips.
 
 signal kind_selected(kind: int)
 signal water_size_changed(size: Vector2)
@@ -26,64 +25,52 @@ var _surface_spin: SpinBox
 
 func _ready() -> void:
 	anchor_left = 0.0
-	anchor_right = 0.0
-	anchor_top = 1.0
-	anchor_bottom = 1.0
-	offset_left = 12.0
-	offset_right = 12.0
-	offset_top = -12.0
-	offset_bottom = -12.0
-	grow_horizontal = Control.GROW_DIRECTION_END
-	grow_vertical = Control.GROW_DIRECTION_BEGIN
+	anchor_right = 1.0
+	anchor_top = 0.0
+	anchor_bottom = 0.0
+	offset_top = ModeBar.BAR_HEIGHT
+	grow_vertical = Control.GROW_DIRECTION_END
 
-	var margin := MarginContainer.new()
-	for side: String in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 10)
-	add_child(margin)
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 6)
-	margin.add_child(box)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 4)
+	add_child(row)
 
-	var title := Label.new()
-	title.text = "Layout — props & water"
-	title.add_theme_font_size_override("font_size", 16)
-	box.add_child(title)
-
-	var kinds := HBoxContainer.new()
-	kinds.add_theme_constant_override("separation", 4)
-	box.add_child(kinds)
+	var tips: Dictionary = {
+		LayoutMode.Kind.PERSON: "1.8 m reference person — hotkey H",
+		LayoutMode.Kind.HUT: "Hut — hotkey J",
+		LayoutMode.Kind.HALL: "Long hall — hotkey K",
+		LayoutMode.Kind.TOWER: "Tower — hotkey L",
+		LayoutMode.Kind.WATER: "Water volume — hotkey M",
+	}
 	var group := ButtonGroup.new()
 	for def: Array in KIND_DEFS:
 		var button := Button.new()
 		button.toggle_mode = true
 		button.button_group = group
 		button.text = "%s %s" % [def[1], def[2]]
+		button.tooltip_text = "%s · LMB places · click a model to select · Space cycles the gizmo" % tips[def[0]]
 		button.focus_mode = Control.FOCUS_NONE
 		button.pressed.connect(func() -> void: kind_selected.emit(def[0]))
-		kinds.add_child(button)
+		row.add_child(button)
 		_kind_buttons[def[0]] = button
 
+	row.add_child(VSeparator.new())
 	_selection_label = Label.new()
 	_selection_label.add_theme_font_size_override("font_size", 12)
-	_selection_label.modulate = Color(1, 1, 1, 0.8)
-	box.add_child(_selection_label)
+	_selection_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_selection_label.clip_text = true
+	row.add_child(_selection_label)
 
 	_water_row = HBoxContainer.new()
-	_water_row.add_theme_constant_override("separation", 8)
-	box.add_child(_water_row)
-	_width_spin = _add_spin(_water_row, "width", 1.0, 4096.0, 1.0,
+	_water_row.add_theme_constant_override("separation", 4)
+	row.add_child(_water_row)
+	_width_spin = _add_spin(_water_row, "w", 1.0, 4096.0, 1.0,
 		func(_v: float) -> void: water_size_changed.emit(Vector2(_width_spin.value, _length_spin.value)))
-	_length_spin = _add_spin(_water_row, "length", 1.0, 4096.0, 1.0,
+	_length_spin = _add_spin(_water_row, "l", 1.0, 4096.0, 1.0,
 		func(_v: float) -> void: water_size_changed.emit(Vector2(_width_spin.value, _length_spin.value)))
-	_surface_spin = _add_spin(_water_row, "surface y", -500.0, 2000.0, 0.05,
+	_surface_spin = _add_spin(_water_row, "y", -500.0, 2000.0, 0.05,
 		func(v: float) -> void: water_surface_changed.emit(v))
 	_water_row.visible = false
-
-	var hints := Label.new()
-	hints.text = "LMB: place / click model: select · Space: gizmo mode · Del: delete · Esc: deselect · [ ]/wheel: rotate (Shift: scale) · P/Tab: leave"
-	hints.add_theme_font_size_override("font_size", 11)
-	hints.modulate = Color(1, 1, 1, 0.55)
-	box.add_child(hints)
 
 	show_selection_none()
 

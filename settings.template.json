@@ -12,10 +12,10 @@
   },
   "hotkey_overrides": {},
   "look_lab": {
-    "vertex_spacing": 1.0,
     "nearest_filter": true,
     "environment_on": true,
-    "fog_on": true
+    "fog_on": true,
+    "panel_visible": false
   },
   "sculpt": {
     "tool": 0,
@@ -31,5 +31,9 @@
     "selected": 0,
     "tint_color": "cc5940"
   },
-  "active_mode": 0
+  "active_mode": 0,
+  "ui": {
+    "materials_visible": true,
+    "minimap_visible": true
+  }
 }

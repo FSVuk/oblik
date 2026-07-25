@@ -154,6 +154,19 @@ func nearest_index(to: Vector3) -> int:
 	return best
 
 
+## The sim-contract view of the volumes (world_manifest.json "water", M4):
+## analytic rects only — color/opacity stay editor-side.
+func to_manifest_array() -> Array:
+	var out: Array = []
+	for v: Dictionary in _volumes:
+		out.append({
+			"center": [(v["center"] as Vector2).x, (v["center"] as Vector2).y],
+			"size": [(v["size"] as Vector2).x, (v["size"] as Vector2).y],
+			"surface_y": v["surface_y"],
+		})
+	return out
+
+
 func save() -> void:
 	var out: Array = []
 	for v: Dictionary in _volumes:

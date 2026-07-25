@@ -6,6 +6,10 @@ extends RefCounted
 ## against the vendored 1.0.2 demo/editor scripts and the stable API docs.
 
 const REGION_SIZE: int = 1024
+## Frozen at M4 (Alex, 2026-07-25) after the M0 look tests — changing this
+## laterally rescales the entire world (§3). Also stamped into the export
+## manifest.
+const VERTEX_SPACING: float = 1.0
 const TEST_HEIGHT_SEED: int = 1394
 const TEST_HEIGHT_AMPLITUDE_M: float = 60.0
 
@@ -16,7 +20,10 @@ class OpenResult:
 	var region_count: int = 0
 
 
-static func open_or_create(settings: AppSettings, parent: Node3D) -> OpenResult:
+## `skip_bootstrap` leaves a fresh dir truly empty (no placeholder materials,
+## no test heightmap) — used by the round-trip import test.
+static func open_or_create(settings: AppSettings, parent: Node3D,
+		skip_bootstrap: bool = false) -> OpenResult:
 	var result := OpenResult.new()
 	var world_dir: String = settings.world_data_path
 	if world_dir.is_empty():
@@ -28,7 +35,7 @@ static func open_or_create(settings: AppSettings, parent: Node3D) -> OpenResult:
 
 	# First boot of a fresh world dir: give it the placeholder material set so
 	# the palette and terrain have something to show (§12 first texture set).
-	if not FileAccess.file_exists(world_dir.path_join("materials.json")):
+	if not skip_bootstrap and not FileAccess.file_exists(world_dir.path_join("materials.json")):
 		PlaceholderTextures.generate(world_dir)
 
 	var terrain := Terrain3D.new()
@@ -43,12 +50,12 @@ static func open_or_create(settings: AppSettings, parent: Node3D) -> OpenResult:
 	terrain.material.set_shader_param("blend_sharpness", 0.95)
 	terrain.assets = Terrain3DAssets.new()
 	terrain.region_size = REGION_SIZE
-	terrain.vertex_spacing = settings.ll_vertex_spacing
+	terrain.vertex_spacing = VERTEX_SPACING
 
 	# Assigning data_directory loads any region files already present.
 	terrain.data_directory = world_dir
 
-	if terrain.data.get_region_count() == 0:
+	if terrain.data.get_region_count() == 0 and not skip_bootstrap:
 		_import_test_heightmap(terrain)
 		terrain.data.save_directory(world_dir)
 		result.created = true

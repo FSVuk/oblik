@@ -51,9 +51,10 @@ var _frame_count: int = 0
 @onready var _water_root: Node3D = $WaterRoot
 @onready var _gizmo: TransformGizmo = $TransformGizmo
 @onready var _autosave: Autosave = $Autosave
+@onready var _mode_bar: ModeBar = $UI/ModeBar
 @onready var _panel: LookLabPanel = $UI/LookLabPanel
-@onready var _palette: PaletteDock = $UI/RightDock/Column/PaletteDock
-@onready var _manager: MaterialManager = $UI/RightDock/Column/MaterialManager
+@onready var _palette: PaletteDock = $UI/RightDock/Scroll/Column/PaletteDock
+@onready var _manager: MaterialManager = $UI/RightDock/Scroll/Column/MaterialManager
 @onready var _sculpt_panel: SculptPanel = $UI/SculptPanel
 @onready var _material_panel: MaterialPanel = $UI/MaterialPanel
 @onready var _layout_panel: LayoutPanel = $UI/LayoutPanel
@@ -61,9 +62,26 @@ var _frame_count: int = 0
 @onready var _toasts: Toasts = $UI/Toasts
 
 
+var _args: Dictionary = {}
+
+
 func _ready() -> void:
 	get_tree().set_auto_accept_quit(false)
 	_settings = AppSettings.load_or_create()
+
+	for arg: String in OS.get_cmdline_user_args():
+		var eq: int = arg.find("=")
+		if eq > 0:
+			_args[arg.substr(0, eq)] = arg.substr(eq + 1)
+		else:
+			_args[arg] = ""
+	# Test/CI override: point this boot at a different world dir.
+	if _args.has("worlddir"):
+		_settings.world_data_path = _args["worlddir"]
+
+	for child: Node in $UI.get_children():
+		if child is Control:
+			RetroTheme.apply(child)
 
 	_sun.rotation_degrees = Vector3(-52.0, -35.0, 0.0)
 	_sun.light_energy = 1.15
@@ -73,9 +91,10 @@ func _ready() -> void:
 	_neutral_env = EnvironmentBuilder.build_neutral_env()
 
 	_camera.apply_saved_state(_settings)
-	_camera.speed_changed.connect(_panel.set_camera_speed)
+	_camera.speed_changed.connect(_mode_bar.set_camera_speed)
 
-	var opened: WorldIO.OpenResult = WorldIO.open_or_create(_settings, self)
+	var opened: WorldIO.OpenResult = WorldIO.open_or_create(
+		_settings, self, _args.has("skipbootstrap"))
 	if opened.terrain == null:
 		_toasts.show_toast("Could not open world at %s — check settings.json" % _settings.world_data_path, true)
 		_apply_look_state(_settings.ll_nearest_filter, _settings.ll_environment_on, _settings.ll_fog_on)
@@ -102,14 +121,31 @@ func _ready() -> void:
 	_panel.init_state(
 		_settings.ll_nearest_filter,
 		_settings.ll_environment_on,
-		_settings.ll_fog_on,
-		_settings.ll_vertex_spacing
+		_settings.ll_fog_on
 	)
 	_panel.nearest_toggled.connect(_on_nearest_toggled)
 	_panel.environment_toggled.connect(_on_environment_toggled)
 	_panel.fog_toggled.connect(_on_fog_toggled)
-	_panel.spacing_selected.connect(_on_spacing_selected)
-	_panel.set_camera_speed(_camera.move_speed)
+	_panel.visible = _settings.ll_panel_visible
+	_mode_bar.sync_look_lab(_settings.ll_panel_visible)
+	_minimap.visible = _settings.ui_minimap_visible
+	_mode_bar.sync_map(_settings.ui_minimap_visible)
+	$UI/RightDock.visible = _settings.ui_materials_visible
+	_mode_bar.sync_materials(_settings.ui_materials_visible)
+	_mode_bar.set_camera_speed(_camera.move_speed)
+	_mode_bar.mode_selected.connect(_set_mode)
+	_mode_bar.top_down_pressed.connect(_on_top_down_toggle)
+	_mode_bar.look_lab_toggled.connect(func(on: bool) -> void:
+		_panel.visible = on
+		_settings.ll_panel_visible = on)
+	_mode_bar.materials_toggled.connect(func(on: bool) -> void:
+		$UI/RightDock.visible = on
+		_settings.ui_materials_visible = on)
+	_mode_bar.map_toggled.connect(func(on: bool) -> void:
+		_minimap.visible = on
+		_settings.ui_minimap_visible = on)
+	_mode_bar.save_pressed.connect(func() -> void: _autosave.save_now(true))
+	_mode_bar.export_pressed.connect(_start_export)
 	_apply_look_state(_settings.ll_nearest_filter, _settings.ll_environment_on, _settings.ll_fog_on)
 	_refresh_world_info()
 
@@ -118,34 +154,34 @@ func _ready() -> void:
 		else "Opened world — %d region(s)" % opened.region_count
 	)
 
-	for arg: String in OS.get_cmdline_user_args():
-		if arg.begins_with("screenshot2="):
-			_screenshot2_path = arg.trim_prefix("screenshot2=")
-		elif arg.begins_with("screenshot="):
-			_screenshot_path = arg.trim_prefix("screenshot=")
-		elif arg.begins_with("stroketest="):
-			_stroketest_path = arg.trim_prefix("stroketest=")
-		elif arg.begins_with("painttest="):
-			_painttest_path = arg.trim_prefix("painttest=")
-		elif arg.begins_with("layouttest_a="):
-			_run_layout_test_a.call_deferred(arg.trim_prefix("layouttest_a="))
-		elif arg.begins_with("layouttest_b="):
-			_run_layout_test_b.call_deferred(arg.trim_prefix("layouttest_b="))
-		elif arg.begins_with("layouttest_c="):
-			_run_layout_test_c.call_deferred(arg.trim_prefix("layouttest_c="))
-		elif arg.begins_with("diag="):
-			_run_diag.call_deferred(arg.trim_prefix("diag="))
-		elif arg.begins_with("giztest="):
-			_run_giz_test.call_deferred(arg.trim_prefix("giztest="))
-		elif arg.begins_with("camlook="):
-			# camlook=ex,ey,ez,tx,ty,tz — position the camera for a framed shot.
-			var v: PackedFloat64Array = arg.trim_prefix("camlook=").split_floats(",")
-			if v.size() == 6:
-				_camera.jump_to(Transform3D.IDENTITY
-					.translated(Vector3(v[0], v[1], v[2]))
-					.looking_at(Vector3(v[3], v[4], v[5]), Vector3.UP))
-		elif arg == "warpmouse=1":
-			_warp_mouse = true
+	_screenshot_path = _args.get("screenshot", "")
+	_screenshot2_path = _args.get("screenshot2", "")
+	_stroketest_path = _args.get("stroketest", "")
+	_painttest_path = _args.get("painttest", "")
+	_warp_mouse = _args.get("warpmouse", "") == "1"
+	if _args.has("camlook"):
+		# camlook=ex,ey,ez,tx,ty,tz — position the camera for a framed shot.
+		var v: PackedFloat64Array = (_args["camlook"] as String).split_floats(",")
+		if v.size() == 6:
+			_camera.jump_to(Transform3D.IDENTITY
+				.translated(Vector3(v[0], v[1], v[2]))
+				.looking_at(Vector3(v[3], v[4], v[5]), Vector3.UP))
+	if _args.has("layouttest_a"):
+		_run_layout_test_a.call_deferred(_args["layouttest_a"])
+	if _args.has("layouttest_b"):
+		_run_layout_test_b.call_deferred(_args["layouttest_b"])
+	if _args.has("layouttest_c"):
+		_run_layout_test_c.call_deferred(_args["layouttest_c"])
+	if _args.has("diag"):
+		_run_diag.call_deferred(_args["diag"])
+	if _args.has("giztest"):
+		_run_giz_test.call_deferred(_args["giztest"])
+	if _args.has("export"):
+		_run_headless_export.call_deferred(_args["export"])
+	if _args.has("roundtrip_a"):
+		_run_roundtrip_a.call_deferred(_args["roundtrip_a"])
+	if _args.has("roundtrip_b"):
+		_run_roundtrip_b.call_deferred(_args["roundtrip_b"])
 	if not _stroketest_path.is_empty():
 		_run_stroke_test.call_deferred()
 	if not _painttest_path.is_empty():
@@ -180,13 +216,10 @@ func _setup_editing() -> void:
 	_material_mode.select_tool(_settings.mat_tool as TerrainEditorDriver.Tool)
 	_material_mode.select_material(_settings.selected_material)
 
-	_history.depth_changed.connect(func(u: int, r: int, cap: int) -> void:
-		_sculpt_panel.set_history(u, r, cap)
-		_material_panel.set_history(u, r, cap))
+	_history.depth_changed.connect(_mode_bar.set_history)
 	_history.terrain_modified.connect(func() -> void:
 		_autosave.mark_dirty()
-		_sculpt_panel.set_dirty(true)
-		_material_panel.set_dirty(true))
+		_mode_bar.set_dirty(true))
 	_autosave.saved.connect(_on_saved)
 
 	_sculpt_mode.tool_changed.connect(_sculpt_panel.sync_tool)
@@ -220,8 +253,8 @@ func _setup_editing() -> void:
 	_material_panel.sync_brush(_material_brush)
 	_material_panel.sync_tool(_material_mode.get_tool())
 	_material_panel.sync_tint_color(_settings.tint_color)
-	_sculpt_panel.set_history(0, 0, _settings.undo_history)
-	_material_panel.set_history(0, 0, _settings.undo_history)
+	_mode_bar.set_history(0, 0, _settings.undo_history)
+	_mode_bar.set_dirty(false)
 
 
 func _setup_layout() -> void:
@@ -348,8 +381,8 @@ func _on_delete_region_confirmed() -> void:
 
 
 func _set_mode(mode: int) -> void:
-	if _mode == MODE_LAYOUT and mode != MODE_LAYOUT:
-		_mode_before_layout = MODE_SCULPT  # reset; re-entry default
+	if mode == MODE_LAYOUT and _mode != MODE_LAYOUT:
+		_mode_before_layout = _mode
 	_mode = mode
 	_sculpt_mode.set_active(mode == MODE_SCULPT)
 	_material_mode.set_active(mode == MODE_MATERIAL)
@@ -357,6 +390,14 @@ func _set_mode(mode: int) -> void:
 	_sculpt_panel.visible = mode == MODE_SCULPT
 	_material_panel.visible = mode == MODE_MATERIAL
 	_layout_panel.visible = mode == MODE_LAYOUT
+	# The materials dock is toggleable from the bar in any mode, and entering
+	# Paint mode always brings it up — painting without the palette is useless.
+	if mode == MODE_MATERIAL and _settings != null and not _settings.ui_materials_visible:
+		_settings.ui_materials_visible = true
+	if _settings != null:
+		$UI/RightDock.visible = _settings.ui_materials_visible
+		_mode_bar.sync_materials(_settings.ui_materials_visible)
+	_mode_bar.sync_mode(mode)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -388,17 +429,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			_set_mode(MODE_MATERIAL if _mode == MODE_SCULPT else MODE_SCULPT)
 			get_viewport().set_input_as_handled()
 		KEY_P:
-			if _mode == MODE_LAYOUT:
-				_set_mode(_mode_before_layout)
-			else:
-				_mode_before_layout = _mode
-				_set_mode(MODE_LAYOUT)
+			_set_mode(_mode_before_layout if _mode == MODE_LAYOUT else MODE_LAYOUT)
 			get_viewport().set_input_as_handled()
 		KEY_O:
-			_camera.toggle_top_down()
-			_toasts.show_toast(
-				"Top-down view — wheel zooms, WASD pans, O returns"
-				if _camera.is_top_down() else "Perspective view restored")
+			_on_top_down_toggle()
 			get_viewport().set_input_as_handled()
 		_:
 			var slot: int = FKEYS.find(key.physical_keycode)
@@ -427,9 +461,16 @@ func _on_tint_color_changed(color: Color) -> void:
 	_driver.set_tint_color(color)
 
 
+func _on_top_down_toggle() -> void:
+	_camera.toggle_top_down()
+	_mode_bar.sync_top_down(_camera.is_top_down())
+	_toasts.show_toast(
+		"Top-down view — wheel zooms, WASD pans, O returns"
+		if _camera.is_top_down() else "Perspective view restored")
+
+
 func _on_saved(modified_regions: int, manual: bool) -> void:
-	_sculpt_panel.set_dirty(false)
-	_material_panel.set_dirty(false)
+	_mode_bar.set_dirty(false)
 	if manual and modified_regions == 0:
 		_toasts.show_toast("Nothing to save")
 	elif manual:
@@ -467,13 +508,18 @@ func _notification(what: int) -> void:
 func _shutdown() -> void:
 	if _autosave != null:
 		_autosave.save_now()
+	# A worlddir-override boot is a test/CI context: it must never persist its
+	# temporary world path (or anything else) into the user's settings.json.
+	if _args.has("worlddir"):
+		get_tree().quit()
+		return
 	if _settings != null:
 		_camera.write_state_to(_settings)
 		var look: Dictionary = _panel.current_state()
 		_settings.ll_nearest_filter = look["nearest"]
 		_settings.ll_environment_on = look["environment"]
 		_settings.ll_fog_on = look["fog"]
-		_settings.ll_vertex_spacing = look["spacing"]
+		_settings.ll_panel_visible = _panel.visible
 		if _driver != null:
 			_settings.active_mode = _mode
 			_settings.sculpt_tool = _sculpt_mode.get_tool()
@@ -726,6 +772,118 @@ func _run_giz_test(report_path: String) -> void:
 	_shutdown()
 
 
+## Export button (M4): chunked so the UI stays alive; progress in the bar.
+func _start_export() -> void:
+	_toasts.show_toast("Exporting bundle…")
+	var report: Dictionary = await _export_now()
+	_refresh_world_info()
+	if report["ok"]:
+		_toasts.show_toast("Exported %dx%d to %s" % [
+			(report["size_px"] as Vector2i).x, (report["size_px"] as Vector2i).y,
+			_settings.export_path])
+	else:
+		_toasts.show_toast("Export failed: %s" % report["error"], true)
+
+
+func _export_now() -> Dictionary:
+	var exporter := WorldExporter.new()
+	exporter.progress.connect(func(f: float) -> void:
+		_mode_bar.set_world_info("exporting %d%%" % roundi(f * 100.0)))
+	return await exporter.export_bundle(
+		_terrain, _settings.world_data_path, _settings.export_path,
+		_water_store.to_manifest_array())
+
+
+func _run_headless_export(export_dir: String) -> void:
+	for i: int in 10:
+		await get_tree().process_frame
+	if not export_dir.is_empty():
+		_settings.export_path = export_dir
+	var report: Dictionary = await _export_now()
+	print("ZEMLJAR EXPORT %s" % JSON.stringify(report))
+	get_tree().quit(0 if report["ok"] else 1)
+
+
+## Round-trip phase A: export the live world, record sampled heights and
+## material IDs, and self-check material_id.png against the live getters.
+func _run_roundtrip_a(report_path: String) -> void:
+	for i: int in 20:
+		await get_tree().process_frame
+	var report: Dictionary = {"export": await _export_now()}
+	if not report["export"]["ok"]:
+		_write_report(report_path, report)
+		_shutdown()
+		return
+	var origin: Vector2 = report["export"]["origin_world"]
+	var size_px: Vector2i = report["export"]["size_px"]
+	report["export"]["size_px"] = [size_px.x, size_px.y]
+	report["export"]["origin_world"] = [origin.x, origin.y]
+
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 71394
+	var samples: Array = []
+	var id_img: Image = Image.new()
+	id_img.load_png_from_buffer(FileAccess.get_file_as_bytes(
+		_settings.export_path.path_join("material_id.png")))
+	var png_mismatches: int = 0
+	for i: int in 200:
+		var px := Vector2i(rng.randi_range(0, size_px.x - 1), rng.randi_range(0, size_px.y - 1))
+		var gpos := Vector3(
+			origin.x + (float(px.x) + 0.5) * WorldIO.VERTEX_SPACING, 0.0,
+			origin.y + (float(px.y) + 0.5) * WorldIO.VERTEX_SPACING)
+		var h: float = _terrain.data.get_height(gpos)
+		samples.append([px.x, px.y, h if is_finite(h) else -99999.0])
+		var live_id: int = WorldExporter.VOID_ID
+		var base: int = _terrain.data.get_control_base_id(gpos)
+		if base >= 0 and base <= MaterialDef.MAX_ID:
+			live_id = (_terrain.data.get_control_overlay_id(gpos)
+				if _terrain.data.get_control_blend(gpos) >= 0.5 else base)
+		if id_img.get_pixel(px.x, px.y).r8 != live_id:
+			png_mismatches += 1
+	report["samples"] = samples
+	report["png_id_mismatches"] = png_mismatches
+	_write_report(report_path, report)
+	_shutdown()
+
+
+## Round-trip phase B (fresh temp world via worlddir/skipbootstrap): import
+## the bundle's EXR at the manifest origin, compare against phase A samples.
+func _run_roundtrip_b(report_path: String) -> void:
+	for i: int in 20:
+		await get_tree().process_frame
+	var report: Dictionary = {}
+	var bundle_dir: String = _args.get("bundle", _settings.export_path)
+	var manifest: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(
+		bundle_dir.path_join("world_manifest.json")))
+	var origin_arr: Array = manifest["export_rect"]["origin_world"]
+	var height_img: Image = Image.new()
+	height_img.load_exr_from_buffer(FileAccess.get_file_as_bytes(
+		bundle_dir.path_join("height.exr")))
+	_terrain.data.import_images([height_img, null, null],
+		Vector3(origin_arr[0], 0.0, origin_arr[1]), 0.0, 1.0)
+
+	var phase_a: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(
+		_args.get("reporta", "")))
+	var max_diff: float = 0.0
+	var compared: int = 0
+	for s: Variant in (phase_a["samples"] as Array):
+		var expected: float = s[2]
+		if expected <= -99998.0:
+			continue
+		var gpos := Vector3(
+			float(origin_arr[0]) + (float(s[0]) + 0.5) * WorldIO.VERTEX_SPACING, 0.0,
+			float(origin_arr[1]) + (float(s[1]) + 0.5) * WorldIO.VERTEX_SPACING)
+		var h: float = _terrain.data.get_height(gpos)
+		if is_finite(h):
+			max_diff = maxf(max_diff, absf(h - expected))
+			compared += 1
+	report["compared"] = compared
+	report["max_height_diff"] = max_diff
+	report["pass"] = compared > 100 and max_diff < 0.001
+	_write_report(report_path, report)
+	_shutdown()
+
+
 func _run_diag(report_path: String) -> void:
 	for i: int in 120:
 		await get_tree().process_frame
@@ -778,14 +936,6 @@ func _on_fog_toggled(enabled: bool) -> void:
 	_game_env.fog_enabled = enabled
 
 
-func _on_spacing_selected(spacing: float) -> void:
-	if _terrain == null:
-		return
-	_terrain.vertex_spacing = spacing
-	_refresh_world_info()
-	_toasts.show_toast("Vertex spacing %.1f m — look-test only, world rescales laterally" % spacing, true)
-
-
 func _apply_look_state(nearest: bool, environment_on: bool, fog_on: bool) -> void:
 	_on_nearest_toggled(nearest)
 	_on_environment_toggled(environment_on)
@@ -795,9 +945,4 @@ func _apply_look_state(nearest: bool, environment_on: bool, fog_on: bool) -> voi
 func _refresh_world_info() -> void:
 	if _terrain == null:
 		return
-	_panel.set_world_info("regions %d · spacing %.1f m · %s" % [
-		_terrain.data.get_region_count(),
-		_terrain.vertex_spacing,
-		_settings.world_data_path.get_file() if not _settings.world_data_path.get_file().is_empty()
-			else _settings.world_data_path,
-	])
+	_mode_bar.set_world_info("regions %d" % _terrain.data.get_region_count())

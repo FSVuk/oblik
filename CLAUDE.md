@@ -58,7 +58,7 @@ Consequences, in priority order:
 | Terrain system | Terrain3D **v1.0.2-stable** (TokisanGames), vendored in `addons/terrain_3d/`, treated as **read-only**. Never modify addon files; workarounds go in our code + `KNOWN_ISSUES.md`. |
 | Language | **Typed GDScript only.** No C# (avoids the .NET editor build). Rust lives in vz-sim, not here. |
 | Region size | **1024** (set at world creation; effectively permanent — changing it requires the export/reimport roundtrip in §7.4). |
-| Vertex spacing | **1.0 m** (settle final value during M0 look tests, then freeze — changing it laterally rescales the entire world). |
+| Vertex spacing | **1.0 m — FROZEN at M4 (Alex, 2026-07-25)**; `WorldIO.VERTEX_SPACING` constant, stamped into the export manifest. Changing it laterally rescales the entire world. |
 | World ceiling | 32×32 region grid × 1024 m = **32.77 km per side (~1,074 km²)**. Sparse: regions exist only where created. |
 | Texture slots | Max **32** (IDs 0–31), driven entirely by `materials.json`. |
 | Dependencies | No new third-party addons or external services without asking Alex first. |
@@ -353,6 +353,16 @@ valley, rotate one, relaunch — all still standing; delete one prop and one emp
 **M4 — Export & sim contract.** Exporter per §7.3, menu-triggered and headless-scriptable;
 round-trip test in CI-style script: export → fresh world → import → height diff ≈ 0.
 *Accept: run export, open `height.exr` in an image viewer, hand the bundle path to David.*
+*Build notes (2026-07-25):* world_manifest gained an approved `"water"` array (analytic
+rects from water.json); `material_id.png` uses void_value 255 for in-rect pixels outside
+any region; headless CLI: `zemljar.exe --headless -- export=<dir>` (plus `worlddir=` /
+`skipbootstrap=` CI overrides — worlddir boots never write settings.json); determinism
+verified by hash-identical repeat exports; round-trip max height diff ~5e-14.
+**UI restructure shipped with M4 (Alex-requested):** top mode bar (icon buttons:
+Sculpt/Paint/Layout, Top-down, Look Lab toggle, Save, Export) + per-mode sub-bar strip,
+XP-style retro theme (code-built bevels, silver, blue selection), status readouts
+consolidated top-right, palette+Manager visible in Paint mode only, Look Lab hidden
+behind the bar's eye toggle, hotkey hints moved into tooltips. No frozen hotkeys moved.
 
 **M5 — Comfort pass.** Brush feel tuning (spacing/flow), tooltips, autosave `.bak` rotation,
 any friction notes from real sessions. Definition of done: one full 30-minute session
