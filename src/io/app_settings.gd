@@ -31,7 +31,8 @@ var sculpt_size: float = 30.0
 var sculpt_strength: float = 0.4
 var sculpt_gamma: float = 1.0
 
-var active_mode: int = 0  # 0 sculpt, 1 material
+var active_mode: int = 0  # 0 sculpt, 1 material, 2 layout
+var bookmarks: Array = [null, null, null, null, null, null, null, null]
 var mat_tool: int = 5     # TerrainEditorDriver.Tool.PAINT_BASE
 var mat_size: float = 12.0
 var mat_strength: float = 0.5
@@ -94,6 +95,7 @@ func save() -> void:
 			"tint_color": tint_color.to_html(false),
 		},
 		"active_mode": active_mode,
+		"bookmarks": bookmarks.duplicate(),
 	}
 	var file := FileAccess.open(settings_path(), FileAccess.WRITE)
 	if file == null:
@@ -135,7 +137,26 @@ func _apply_dict(d: Dictionary) -> void:
 	mat_gamma = float(material.get("gamma", mat_gamma))
 	selected_material = clampi(int(material.get("selected", selected_material)), 0, MaterialDef.MAX_ID)
 	tint_color = Color.from_string(str(material.get("tint_color", "")), tint_color)
-	active_mode = clampi(int(d.get("active_mode", active_mode)), 0, 1)
+	active_mode = clampi(int(d.get("active_mode", active_mode)), 0, 2)
+	var marks: Variant = d.get("bookmarks", [])
+	if marks is Array:
+		for i: int in mini((marks as Array).size(), bookmarks.size()):
+			var entry: Variant = marks[i]
+			if entry is Array and (entry as Array).size() == 12:
+				bookmarks[i] = entry
+
+
+func set_bookmark(slot: int, t: Transform3D) -> void:
+	if slot >= 0 and slot < bookmarks.size():
+		bookmarks[slot] = _transform_to_array(t)
+
+
+func has_bookmark(slot: int) -> bool:
+	return slot >= 0 and slot < bookmarks.size() and bookmarks[slot] is Array
+
+
+func get_bookmark(slot: int) -> Transform3D:
+	return _array_to_transform(bookmarks[slot])
 
 
 static func _read_json(path: String) -> Dictionary:

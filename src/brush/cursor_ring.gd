@@ -49,10 +49,15 @@ func _ready() -> void:
 ## One call per frame from SculptMode with the complete cursor state.
 func update_state(hit: Vector3, valid: bool, size_m: float,
 		tool: TerrainEditorDriver.Tool, _brush_texture: Texture2D) -> void:
+	update_simple(hit, valid, size_m, TOOL_COLORS.get(tool, Color.WHITE))
+
+
+## Brush-less cursor for Layout mode: a small placement marker in any color.
+func update_simple(hit: Vector3, valid: bool, size_m: float, base_color: Color) -> void:
 	visible = valid
 	if not valid or _terrain == null:
 		return
-	var color: Color = TOOL_COLORS.get(tool, Color.WHITE)
+	var color: Color = base_color
 	color.a = RING_ALPHA
 	var radius: float = maxf(size_m * 0.5, 0.6)
 	var width: float = maxf(radius * 0.05, 0.3)

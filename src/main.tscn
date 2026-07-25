@@ -1,4 +1,4 @@
-[gd_scene load_steps=14 format=3]
+[gd_scene load_steps=20 format=3]
 
 [ext_resource type="Script" path="res://src/main.gd" id="1"]
 [ext_resource type="Script" path="res://src/camera/fly_camera.gd" id="2"]
@@ -13,6 +13,12 @@
 [ext_resource type="Script" path="res://src/ui/material_panel.gd" id="11"]
 [ext_resource type="Script" path="res://src/ui/material_manager.gd" id="12"]
 [ext_resource type="Script" path="res://src/ui/right_dock.gd" id="13"]
+[ext_resource type="Script" path="res://src/modes/layout_mode.gd" id="14"]
+[ext_resource type="Script" path="res://src/ui/layout_panel.gd" id="15"]
+[ext_resource type="Script" path="res://src/ui/minimap.gd" id="16"]
+[ext_resource type="Script" path="res://src/io/props_store.gd" id="17"]
+[ext_resource type="Script" path="res://src/io/water_store.gd" id="18"]
+[ext_resource type="Script" path="res://src/gizmo/transform_gizmo.gd" id="19"]
 
 [node name="Main" type="Node3D"]
 script = ExtResource("1")
@@ -32,6 +38,22 @@ script = ExtResource("7")
 
 [node name="MaterialMode" type="Node" parent="."]
 script = ExtResource("10")
+
+[node name="LayoutMode" type="Node" parent="."]
+script = ExtResource("14")
+
+[node name="PropsStore" type="Node" parent="."]
+script = ExtResource("17")
+
+[node name="WaterStore" type="Node" parent="."]
+script = ExtResource("18")
+
+[node name="PropsRoot" type="Node3D" parent="."]
+
+[node name="WaterRoot" type="Node3D" parent="."]
+
+[node name="TransformGizmo" type="Node3D" parent="."]
+script = ExtResource("19")
 
 [node name="Autosave" type="Node" parent="."]
 script = ExtResource("8")
@@ -57,6 +79,12 @@ script = ExtResource("9")
 
 [node name="MaterialPanel" type="PanelContainer" parent="UI"]
 script = ExtResource("11")
+
+[node name="LayoutPanel" type="PanelContainer" parent="UI"]
+script = ExtResource("15")
+
+[node name="Minimap" type="PanelContainer" parent="UI"]
+script = ExtResource("16")
 
 [node name="Toasts" type="VBoxContainer" parent="UI"]
 script = ExtResource("5")

@@ -233,7 +233,7 @@ source is always an option.
 {
   "version": 1,
   "props": [
-    { "shape": "hut", "position": [120.5, 14.2, -300.0], "rotation_y": 1.57, "scale": 1.0 }
+    { "shape": "hut", "position": [120.5, 14.2, -300.0], "rotation": [0.0, 1.57, 0.0], "scale": 1.0 }
   ]
 }
 ```
@@ -241,6 +241,8 @@ source is always an option.
 - `shape` is a fixed enum — `dummy_person` (1.8 m), `hut`, `long_hall`, `tower` — composed
   at runtime from Godot primitive meshes (BoxMesh / PrismMesh), flat grey, ≤24 faces each.
   **No asset files exist or ever will for these.**
+- `rotation` is full XYZ euler radians (gizmo era, Alex-approved 2026-07-25); legacy
+  files with only `rotation_y` load fine and are rewritten in the new form on next save.
 - **The fence (non-goals — do not "improve" past it):** no model import, no per-prop
   materials or textures, no presence in the export bundle (§7.3), no coverage by terrain
   undo (§8). Props get explicit select/delete instead. If Alex asks for any of the above,
@@ -323,7 +325,13 @@ these without Alex's explicit sign-off (§2.2):**
 | LMB drag | Apply active tool |
 | Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y | Undo / redo / redo |
 | Ctrl+S | Manual save |
-| F1–F8, Shift+F1–F8 | Reserved for M3 camera bookmarks |
+| F1–F8 / Shift+F1–F8 | Jump to / set camera bookmark (M3) |
+| P *(added at M3 approval)* | Enter/leave Layout mode (props & water); Tab from Layout lands in Sculpt |
+| O *(added at M3 approval)* | Orthographic top-down toggle (wheel zooms, WASD pans) |
+| H / J / K / L / M | Layout: person / hut / long hall / tower / water volume |
+| LMB · Ctrl+LMB · Del · Esc | Layout: place (on ground) / select (on a model) · select nearest · delete selected · deselect |
+| Space *(added with gizmo)* | Layout: cycle gizmo — props move ↔ rotate, water move ↔ size |
+| `[` `]` / wheel (Shift+) | Layout: rotate prop 15° (scale); on water: surface height |
 *Accept: create a new material entirely in-app, paint a road with it across two regions,
 tweak its `movement_cost`, tint a hillside, Tab back and forth mid-flow.*
 
@@ -333,6 +341,12 @@ requires confirm); orthographic top-down toggle. **Scale reference dummies** (§
 fixed four-shape kit, placed on click with Y snapped via `get_height()`, rotate,
 nearest-to-click select, delete — nothing else. Persisted to `props.json`; excluded from
 terrain undo and the export bundle per the §7.5 fence.
+*Approved addition (Alex, 2026-07-25):* **water volumes** — flat translucent lake
+rectangles ({center, size, surface_y, color, opacity}) authored in Layout mode,
+persisted to a `water.json` sidecar with the same never-block-load resilience as
+props.json; visualization only, NOT in the §7.3 export bundle (extending
+world_manifest with these analytic rects is an M4 conversation). Region deletion
+verified clean on disk: removed regions stay removed after save + relaunch.
 *Accept: bookmark three places and jump between them; drop three houses and a person in a
 valley, rotate one, relaunch — all still standing; delete one prop and one empty region.*
 
