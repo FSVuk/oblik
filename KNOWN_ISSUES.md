@@ -32,6 +32,30 @@ Entry format:
 
 ---
 
+## T3D-3 — `_store_undo: _terrain isn't initialized` error on every stroke end at runtime
+- Affects: Terrain3DEditor used outside the Godot editor (our whole sculpt pipeline)
+- Symptom: one red ERROR line per `stop_operation()` in the log. The editor's
+  built-in undo hook tries to store an editor-UndoRedo entry, which only exists
+  inside the Godot editor (§6 gotcha).
+- Workaround: none needed — sculpting, saving, and our snapshot undo (§8) are
+  unaffected; the error is cosmetic log noise. Do not "fix" this by initializing
+  editor plumbing at runtime.
+- Status: open (cosmetic)
+
+## T3D-4 — no usable decal path for a brush cursor at runtime on GL Compatibility
+- Affects: brush cursor rendering, Godot 4.6.1 GL Compatibility + Terrain3D 1.0.2
+- Symptom: two dead ends, both verified empirically: (a) Godot `Decal` nodes do
+  not render on the Compatibility renderer in this setup; (b) Terrain3D's own
+  shader decal (`_editor_decal_*`, the plugin's cursor) is **stripped from the
+  runtime-generated shader** — a parameter dump of the compiled shader shows 38
+  uniforms and none of the `_editor_*` family, so `material_set_param` on them is
+  a silent no-op outside the editor.
+- Workaround: `src/brush/cursor_ring.gd` draws a terrain-conforming ring as an
+  ImmediateMesh ribbon (vertices sample `data.get_height()` per frame, unshaded
+  vertex-color material). Keep this in mind for any future on-terrain overlay
+  (region highlights, spline previews): mesh or custom shader override, not decals.
+- Status: worked-around
+
 ## Constraints to remember (documented behavior, not bugs)
 
 - **Render layer 32 is reserved** by `terrain.get_intersection()` for its raycast
@@ -49,3 +73,9 @@ Entry format:
 - **GL Compatibility renderer** is fully supported by Terrain3D 1.0 on Godot 4.4+
   (shader preprocessor overrides `fma()` / `dFdxCoarse()` internally). Zemljar runs
   Compatibility to match vz-godot.
+- **`brush_data["strength"]` is a percent** — the plugin's slider is 1–100
+  (default 33, larger allowed), not 0–1. `TerrainEditorDriver` multiplies our human
+  0–2 scale by 100. Sending 0–1 values makes every stroke feather-light.
+- **`brush_data["brush"]` is `[Image (FORMAT_RF), ImageTexture]`**, and `operate()`'s
+  second argument is the **camera Y rotation in radians** (a float), not a direction
+  vector.

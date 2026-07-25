@@ -16,5 +16,11 @@
     "nearest_filter": true,
     "environment_on": true,
     "fog_on": true
+  },
+  "sculpt": {
+    "tool": 0,
+    "size": 30.0,
+    "strength": 0.4,
+    "gamma": 1.0
   }
 }

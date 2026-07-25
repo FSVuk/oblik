@@ -284,6 +284,12 @@ and the retro look direction before mass production.
 **M1 — Sculpt.** Raise / lower / smooth / flatten-to-sampled-height; brush radius, strength,
 falloff; on-terrain cursor ring; hotkeys (`[` `]` size, tool keys on Q/W/E/R — number row is
 reserved for materials); snapshot undo; autosave (timer + on-quit) and manual save.
+*Approved addition (Alex, 2026-07-24):* **Mountains tool** — a noise brush (generated
+ridged-FBM brush shapes, variant cycled per stroke) for raising mountain ranges; wheel
+adjusts brush size when not flying (camera speed keeps the wheel while flying).
+*Approved change (Alex, 2026-07-25):* sculpt tool hotkeys moved OFF the WASD flight
+cluster to **H raise / J lower / K smooth / L flatten / M mountains**, and all sculpt
+hotkeys are inert while RMB-flying (fly keys were triggering tool switches).
 *Accept: sculpt a hill and a valley, undo 10 steps, force-quit, relaunch — everything
 including camera position survives.*
 

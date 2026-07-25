@@ -26,6 +26,11 @@ var ll_nearest_filter: bool = true
 var ll_environment_on: bool = true
 var ll_fog_on: bool = true
 
+var sculpt_tool: int = 0
+var sculpt_size: float = 30.0
+var sculpt_strength: float = 0.4
+var sculpt_gamma: float = 1.0
+
 
 static func settings_path() -> String:
 	if OS.has_feature("editor"):
@@ -66,6 +71,12 @@ func save() -> void:
 			"environment_on": ll_environment_on,
 			"fog_on": ll_fog_on,
 		},
+		"sculpt": {
+			"tool": sculpt_tool,
+			"size": sculpt_size,
+			"strength": sculpt_strength,
+			"gamma": sculpt_gamma,
+		},
 	}
 	var file := FileAccess.open(settings_path(), FileAccess.WRITE)
 	if file == null:
@@ -95,6 +106,11 @@ func _apply_dict(d: Dictionary) -> void:
 	ll_nearest_filter = bool(look.get("nearest_filter", ll_nearest_filter))
 	ll_environment_on = bool(look.get("environment_on", ll_environment_on))
 	ll_fog_on = bool(look.get("fog_on", ll_fog_on))
+	var sculpt: Dictionary = d.get("sculpt", {})
+	sculpt_tool = clampi(int(sculpt.get("tool", sculpt_tool)), 0, TerrainEditorDriver.SculptTool.size() - 1)
+	sculpt_size = float(sculpt.get("size", sculpt_size))
+	sculpt_strength = float(sculpt.get("strength", sculpt_strength))
+	sculpt_gamma = float(sculpt.get("gamma", sculpt_gamma))
 
 
 static func _read_json(path: String) -> Dictionary:

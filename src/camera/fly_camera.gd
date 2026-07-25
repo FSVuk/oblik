@@ -26,6 +26,10 @@ func _ready() -> void:
 	current = true
 
 
+func is_flying() -> bool:
+	return _flying
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		var mb: InputEventMouseButton = event
@@ -35,11 +39,13 @@ func _unhandled_input(event: InputEvent) -> void:
 					_start_flying()
 				else:
 					_stop_flying()
+			# Wheel = camera speed only while flying; when not flying the wheel
+			# belongs to the brush (M1, Alex-approved binding).
 			MOUSE_BUTTON_WHEEL_UP:
-				if mb.pressed:
+				if mb.pressed and _flying:
 					_adjust_speed(SPEED_STEP)
 			MOUSE_BUTTON_WHEEL_DOWN:
-				if mb.pressed:
+				if mb.pressed and _flying:
 					_adjust_speed(1.0 / SPEED_STEP)
 	elif event is InputEventMouseMotion and _flying:
 		var mm: InputEventMouseMotion = event
