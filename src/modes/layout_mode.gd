@@ -14,6 +14,7 @@ extends Node
 
 signal kind_changed(kind: int)
 signal selection_changed
+signal void_clicked
 
 enum Kind { PERSON, HUT, HALL, TOWER, WATER }
 
@@ -63,6 +64,13 @@ func setup(terrain: Terrain3D, camera: FlyCamera, ring: CursorRing,
 	_gizmo.sized.connect(_on_gizmo_sized)
 	_gizmo.drag_ended.connect(_on_gizmo_drag_ended)
 	_gizmo.mode_changed.connect(func() -> void: selection_changed.emit())
+
+
+## World switch (M5): reassign the terrain ref ONLY — setup() connects the five
+## gizmo signals exactly once at boot and must never run twice.
+func retarget(terrain: Terrain3D) -> void:
+	deselect()
+	_terrain = terrain
 
 
 func set_active(active: bool) -> void:
@@ -181,6 +189,9 @@ func _handle_mouse_button(mb: InputEventMouseButton) -> void:
 						_select_nearest()
 					else:
 						_place()
+					get_viewport().set_input_as_handled()
+				else:
+					void_clicked.emit()
 					get_viewport().set_input_as_handled()
 			elif _gizmo.is_dragging():
 				_gizmo.end_drag()

@@ -15,6 +15,7 @@ const SCREENSHOT2_FRAME: int = 500
 const MODE_SCULPT: int = 0
 const MODE_MATERIAL: int = 1
 const MODE_LAYOUT: int = 2
+const MODE_PAWN: int = 3
 
 const FKEYS: Array = [KEY_F1, KEY_F2, KEY_F3, KEY_F4, KEY_F5, KEY_F6, KEY_F7, KEY_F8]
 
@@ -31,6 +32,14 @@ var _mode: int = MODE_SCULPT
 var _mode_before_layout: int = MODE_SCULPT
 var _delete_dialog: ConfirmationDialog = null
 var _pending_delete_loc: Vector2i = Vector2i.ZERO
+enum NamePurpose { NEW_WORLD, IMPORT_VZ, DUPLICATE }
+
+var _name_dialog: ConfirmationDialog = null
+var _name_edit: LineEdit = null
+var _name_dialog_purpose: int = NamePurpose.NEW_WORLD
+var _publish_dialog: ConfirmationDialog = null
+var _reset_dialog: ConfirmationDialog = null
+var _void_toast_shown: bool = false
 var _screenshot_path: String = ""
 var _screenshot2_path: String = ""
 var _stroketest_path: String = ""
@@ -45,6 +54,9 @@ var _frame_count: int = 0
 @onready var _sculpt_mode: SculptMode = $SculptMode
 @onready var _material_mode: MaterialMode = $MaterialMode
 @onready var _layout_mode: LayoutMode = $LayoutMode
+@onready var _pawn_mode: PawnMode = $PawnMode
+@onready var _pawns: PawnManager = $Pawns
+@onready var _pawns_root: Node3D = $PawnsRoot
 @onready var _props_store: PropsStore = $PropsStore
 @onready var _water_store: WaterStore = $WaterStore
 @onready var _props_root: Node3D = $PropsRoot
@@ -58,6 +70,7 @@ var _frame_count: int = 0
 @onready var _sculpt_panel: SculptPanel = $UI/SculptPanel
 @onready var _material_panel: MaterialPanel = $UI/MaterialPanel
 @onready var _layout_panel: LayoutPanel = $UI/LayoutPanel
+@onready var _pawn_panel: PawnPanel = $UI/PawnPanel
 @onready var _minimap: Minimap = $UI/Minimap
 @onready var _toasts: Toasts = $UI/Toasts
 
@@ -75,9 +88,13 @@ func _ready() -> void:
 			_args[arg.substr(0, eq)] = arg.substr(eq + 1)
 		else:
 			_args[arg] = ""
-	# Test/CI override: point this boot at a different world dir.
+	# Test/CI overrides: point this boot at different dirs.
 	if _args.has("worlddir"):
 		_settings.world_data_path = _args["worlddir"]
+	if _args.has("sandboxroot"):
+		_settings.sandbox_root = _args["sandboxroot"]
+	if _args.has("vzdir"):
+		_settings.vz_world_path = _args["vzdir"]
 
 	for child: Node in $UI.get_children():
 		if child is Control:
@@ -102,18 +119,14 @@ func _ready() -> void:
 	_terrain = opened.terrain
 	_terrain.set_camera(_camera)
 
-	_registry = MaterialsRegistry.new()
-	_registry.name = "MaterialsRegistry"
-	_registry.setup(_settings.world_data_path, _terrain)
-	add_child(_registry)
-	_registry.materials_changed.connect(_on_materials_changed)
-	_registry.load_warning.connect(func(msg: String) -> void: _toasts.show_toast(msg, true))
+	_create_registry()
 
 	if not _settings.has_camera_transform:
 		_camera.set_start_transform(WorldIO.default_camera_transform(_terrain))
 
 	_setup_editing()
 	_setup_layout()
+	_setup_pawns()
 	_setup_navigation()
 	_set_mode(_settings.active_mode)
 	_registry.load_and_apply()
@@ -176,6 +189,10 @@ func _ready() -> void:
 		_run_diag.call_deferred(_args["diag"])
 	if _args.has("giztest"):
 		_run_giz_test.call_deferred(_args["giztest"])
+	if _args.has("worldtest"):
+		_run_world_test.call_deferred(_args["worldtest"])
+	if _args.has("pawntest"):
+		_run_pawn_test.call_deferred(_args["pawntest"])
 	if _args.has("export"):
 		_run_headless_export.call_deferred(_args["export"])
 	if _args.has("roundtrip_a"):
@@ -206,6 +223,7 @@ func _setup_editing() -> void:
 	_history.setup(_terrain, _settings.undo_history)
 
 	_autosave.setup(_terrain, _settings.world_data_path, _settings.autosave_minutes)
+	_autosave.backup_hook = _session_backup
 	_cursor_ring.setup(_terrain)
 	_sculpt_mode.setup(_terrain, _camera, _sculpt_brush, _driver, _history, _cursor_ring)
 	_material_mode.setup(_terrain, _camera, _material_brush, _driver, _history,
@@ -222,6 +240,8 @@ func _setup_editing() -> void:
 		_mode_bar.set_dirty(true))
 	_autosave.saved.connect(_on_saved)
 
+	_sculpt_mode.void_clicked.connect(_on_void_clicked)
+	_material_mode.void_clicked.connect(_on_void_clicked)
 	_sculpt_mode.tool_changed.connect(_sculpt_panel.sync_tool)
 	_sculpt_panel.tool_selected.connect(_sculpt_mode.select_tool)
 	_sculpt_panel.size_changed.connect(func(v: float) -> void: _sculpt_brush.size = v)
@@ -257,12 +277,269 @@ func _setup_editing() -> void:
 	_mode_bar.set_dirty(false)
 
 
+## Registry is recreated per world (fresh instance = fresh connects, no stale
+## keep-last-good state ever leaking between worlds).
+func _create_registry() -> void:
+	_registry = MaterialsRegistry.new()
+	_registry.name = "MaterialsRegistry"
+	_registry.setup(_settings.world_data_path, _terrain)
+	_registry.backup_hook = _session_backup
+	add_child(_registry)
+	_registry.materials_changed.connect(_on_materials_changed)
+	_registry.load_warning.connect(func(msg: String) -> void: _toasts.show_toast(msg, true))
+
+
+func _session_backup() -> void:
+	BackupRotator.ensure_session_backup(_settings.world_data_path, _settings)
+
+
+func _on_void_clicked() -> void:
+	if _void_toast_shown:
+		return
+	_void_toast_shown = true
+	_toasts.show_toast(
+		"No region here — the map panel's '+ region at cursor' button creates one", true)
+
+
+## ---- World workspaces (M5) ---------------------------------------------
+
+func _worlds_refresh() -> void:
+	_minimap.set_worlds(WorldDirs.list_worlds(_settings), _settings.world_data_path)
+
+
+func _on_world_switch_requested(path: String) -> void:
+	_switch_world(path)
+
+
+func _on_new_world_requested() -> void:
+	_name_dialog_purpose = NamePurpose.NEW_WORLD
+	_name_dialog.title = "New sandbox world"
+	_name_edit.text = ""
+	_name_dialog.popup_centered()
+	_name_edit.grab_focus()
+
+
+func _on_import_vz_requested() -> void:
+	_name_dialog_purpose = NamePurpose.IMPORT_VZ
+	_name_dialog.title = "Import Vanzemala into a new sandbox"
+	_name_edit.text = "vz-import"
+	_name_dialog.popup_centered()
+	_name_edit.grab_focus()
+
+
+func _on_duplicate_requested() -> void:
+	_name_dialog_purpose = NamePurpose.DUPLICATE
+	_name_dialog.title = "Duplicate this world into a new sandbox"
+	var current: String = _settings.world_data_path.get_file()
+	_name_edit.text = ("vanzemala" if WorldDirs.is_same_dir(
+		_settings.world_data_path, _settings.vz_world_path) else current) + "-copy"
+	_name_dialog.popup_centered()
+	_name_edit.grab_focus()
+
+
+func _on_reset_requested() -> void:
+	var on_vz: bool = WorldDirs.is_same_dir(_settings.world_data_path, _settings.vz_world_path)
+	_reset_dialog.dialog_text = (
+		"Reset %s?\n\nTerrain, props and water volumes are wiped back to fresh hills.\n" +
+		"Your materials and textures are KEPT.\nThe current state is backed up to %s first.%s") % [
+		"the PUBLISHED VANZEMALA WORLD" if on_vz else "'%s'" % _settings.world_data_path.get_file(),
+		"Zemljar-worlds\\_vz_backups\\slot-1" if on_vz else ".backups\\slot-1",
+		"\n\nThis is the world the game reads." if on_vz else ""]
+	_reset_dialog.popup_centered()
+
+
+func _on_name_dialog_confirmed() -> void:
+	var world_name: String = _name_edit.text.strip_edges()
+	if not WorldDirs.valid_new_name(world_name):
+		_toasts.show_toast("World names: letters, digits, - and _ only (max 40)", true)
+		return
+	var target: String = WorldDirs.sandbox_path(_settings, world_name)
+	if DirAccess.dir_exists_absolute(target):
+		_toasts.show_toast("A world named '%s' already exists" % world_name, true)
+		return
+	match _name_dialog_purpose:
+		NamePurpose.IMPORT_VZ:
+			var err: Error = WorldDirs.copy_dir(
+				_settings.vz_world_path, target, PackedStringArray([BackupRotator.DIR_NAME]))
+			if err != OK:
+				_toasts.show_toast("Import failed: %s" % error_string(err), true)
+				return
+			_toasts.show_toast("Imported Vanzemala into '%s'" % world_name)
+		NamePurpose.DUPLICATE:
+			_autosave.save_now()
+			var err: Error = WorldDirs.copy_dir(
+				_settings.world_data_path, target, PackedStringArray([BackupRotator.DIR_NAME]))
+			if err != OK:
+				_toasts.show_toast("Duplicate failed: %s" % error_string(err), true)
+				return
+			_toasts.show_toast("Duplicated into '%s'" % world_name)
+		_:
+			if DirAccess.make_dir_recursive_absolute(target) != OK:
+				_toasts.show_toast("Cannot create %s" % target, true)
+				return
+	_switch_world(target)
+
+
+func _on_publish_requested() -> void:
+	if WorldDirs.is_same_dir(_settings.world_data_path, _settings.vz_world_path):
+		return
+	_publish_dialog.dialog_text = (
+		"Replace the published Vanzemala world with this sandbox?\n\n" +
+		"The current VZ world is backed up to Zemljar-worlds\\_vz_backups\\slot-1 first.\n" +
+		"The game and exporter will see the new world immediately.")
+	_publish_dialog.popup_centered()
+
+
+func _on_publish_confirmed() -> void:
+	if WorldDirs.is_same_dir(_settings.world_data_path, _settings.vz_world_path):
+		return
+	_autosave.save_now()
+	var err: Error = BackupRotator.backup_vz(_settings)
+	if err != OK:
+		_toasts.show_toast("Publish aborted — VZ backup failed (%s), nothing changed" % error_string(err), true)
+		return
+	var vz: String = _settings.vz_world_path
+	var old: String = vz + ".publish-old"
+	# Rename-first doubles as a Windows lock test: if anything holds the VZ dir
+	# (Godot editor open on vz-godot), we abort before touching a byte.
+	err = DirAccess.rename_absolute(vz, old)
+	if err != OK:
+		_toasts.show_toast("Publish aborted — VZ is locked (Godot editor open on vz-godot?), nothing changed", true)
+		return
+	err = WorldDirs.copy_dir(_settings.world_data_path, vz,
+		PackedStringArray([BackupRotator.DIR_NAME]))
+	if err != OK:
+		_toasts.show_toast(
+			"Publish FAILED mid-copy (%s) — intact VZ preserved at %s and in _vz_backups\\slot-1" % [
+				error_string(err), old], true)
+		return
+	WorldDirs.remove_dir_recursive(old)
+	_toasts.show_toast("Published to Vanzemala — previous VZ in _vz_backups\\slot-1")
+
+
+## World switch: fully synchronous — NO await may ever be added here or in the
+## helpers below (modes' _process must never observe a freed terrain mid-flow).
+func _switch_world(target: String) -> void:
+	if WorldDirs.is_same_dir(target, _settings.world_data_path):
+		return
+	var old_path: String = _settings.world_data_path
+	_close_world(true)
+	_settings.world_data_path = target
+	if not _args.has("worlddir"):
+		_settings.save()
+	if not _open_current_world():
+		_toasts.show_toast("Could not open %s — returning to previous world" % target, true)
+		_settings.world_data_path = old_path
+		if not _args.has("worlddir"):
+			_settings.save()
+		if not _open_current_world():
+			_toasts.show_toast("Previous world also failed to open — check settings.json", true)
+
+
+## Teardown half: quiesce, optionally save, free everything world-bound.
+func _close_world(save_outgoing: bool) -> void:
+	_sculpt_mode.set_active(false)
+	_material_mode.set_active(false)
+	_layout_mode.set_active(false)
+	_pawn_mode.set_active(false)
+	if save_outgoing:
+		_autosave.save_now()
+	_settings.set_world_camera(_settings.world_data_path, _camera.persistable_transform())
+	_pawn_mode.clear_all()
+	_props_store.unload()
+	_water_store.unload()
+	remove_child(_registry)
+	_registry.free()
+	_registry = null
+	_history.reset(null)
+	remove_child(_terrain)
+	_terrain.free()
+	_terrain = null
+
+
+## Reopen half: open settings.world_data_path and re-point every consumer.
+func _open_current_world() -> bool:
+	var opened: WorldIO.OpenResult = WorldIO.open_or_create(_settings, self, false)
+	if opened.terrain == null:
+		return false
+	_terrain = opened.terrain
+	_terrain.set_camera(_camera)
+	_create_registry()
+	_manager.setup(_registry)
+
+	_driver.retarget(_terrain)
+	_history.reset(_terrain)
+	_autosave.retarget(_terrain, _settings.world_data_path)
+	_cursor_ring.setup(_terrain)
+	_sculpt_mode.retarget(_terrain)
+	_material_mode.retarget(_terrain, _registry)
+	_layout_mode.retarget(_terrain)
+	_pawn_mode.retarget(_terrain)
+	_pawns.retarget(_terrain)
+	_minimap.setup(_terrain, _camera)
+
+	_props_store.load_props(_settings.world_data_path, _props_root)
+	_water_store.load_water(_settings.world_data_path, _water_root)
+
+	_set_mode(_mode)
+	_registry.load_and_apply()
+
+	var saved_cam: Variant = _settings.get_world_camera(_settings.world_data_path)
+	if saved_cam != null:
+		_camera.jump_to(saved_cam)
+	else:
+		_camera.jump_to(WorldIO.default_camera_transform(_terrain))
+
+	var look: Dictionary = _panel.current_state()
+	_apply_look_state(look["nearest"], look["environment"], look["fog"])
+	_refresh_world_info()
+	_mode_bar.set_dirty(false)
+	_worlds_refresh()
+	_toasts.show_toast("Switched to %s — %d region(s)" % [
+		_settings.world_data_path.get_file(), opened.region_count])
+	return true
+
+
+## Reset (M5, Alex-requested): nuke the ACTIVE world's terrain/props/water back
+## to fresh seed hills. The materials library (materials.json + textures/)
+## survives; a backup slot is rotated unconditionally first.
+func _reset_world_confirmed() -> void:
+	var world_dir: String = _settings.world_data_path
+	var backups_root: String
+	if WorldDirs.is_same_dir(world_dir, _settings.vz_world_path):
+		backups_root = _settings.sandbox_root.path_join(WorldDirs.VZ_BACKUPS_DIR)
+	else:
+		backups_root = world_dir.path_join(BackupRotator.DIR_NAME)
+	var err: Error = BackupRotator.rotate_into(backups_root, world_dir)
+	if err != OK:
+		_toasts.show_toast("Reset aborted — backup failed (%s), nothing changed" % error_string(err), true)
+		return
+	_close_world(false)
+	var dir := DirAccess.open(world_dir)
+	if dir != null:
+		for file_name: String in dir.get_files():
+			if file_name.begins_with("terrain3d") and file_name.ends_with(".res"):
+				DirAccess.remove_absolute(world_dir.path_join(file_name))
+			elif file_name == "props.json" or file_name == "water.json":
+				DirAccess.remove_absolute(world_dir.path_join(file_name))
+	_settings.world_cameras.erase(WorldDirs.normalize(world_dir))
+	if not _open_current_world():
+		_toasts.show_toast("Reset failed to reopen the world — check settings.json", true)
+		return
+	_toasts.show_toast("World reset — fresh terrain; previous state in %s\\slot-1" % (
+		"_vz_backups" if WorldDirs.is_same_dir(world_dir, _settings.vz_world_path)
+		else ".backups"))
+
+
 func _setup_layout() -> void:
 	_props_store.store_warning.connect(func(msg: String) -> void: _toasts.show_toast(msg, true))
 	_water_store.store_warning.connect(func(msg: String) -> void: _toasts.show_toast(msg, true))
+	_props_store.backup_hook = _session_backup
+	_water_store.backup_hook = _session_backup
 	_props_store.load_props(_settings.world_data_path, _props_root)
 	_water_store.load_water(_settings.world_data_path, _water_root)
 	_layout_mode.setup(_terrain, _camera, _cursor_ring, _props_store, _water_store, _gizmo)
+	_layout_mode.void_clicked.connect(_on_void_clicked)
 	_layout_mode.kind_changed.connect(_layout_panel.sync_kind)
 	_layout_mode.selection_changed.connect(_refresh_layout_selection)
 	_layout_panel.kind_selected.connect(_layout_mode.select_kind)
@@ -292,16 +569,58 @@ func _refresh_layout_selection() -> void:
 			_layout_panel.show_selection_none()
 
 
+func _setup_pawns() -> void:
+	_pawns.setup(_terrain, _pawns_root)
+	_pawn_mode.setup(_terrain, _camera, _cursor_ring, _pawns)
+	_pawn_mode.tool_changed.connect(_pawn_panel.sync_tool)
+	_pawn_mode.status_changed.connect(_pawn_panel.set_status)
+	_pawn_mode.void_clicked.connect(_on_void_clicked)
+	_pawn_panel.tool_selected.connect(_pawn_mode.select_tool)
+	_pawn_panel.run_default_toggled.connect(_pawn_mode.set_run_default)
+	_pawn_panel.follow_toggled.connect(_pawn_mode.set_follow)
+	_pawn_panel.clear_all_pressed.connect(_pawn_mode.clear_all)
+	_pawn_panel.sync_tool(_pawn_mode.get_tool())
+
+
 func _setup_navigation() -> void:
 	_minimap.setup(_terrain, _camera)
 	_minimap.jump_requested.connect(_on_minimap_jump)
 	_minimap.create_region_requested.connect(_on_create_region)
 	_minimap.delete_region_requested.connect(_on_delete_region)
+	_minimap.world_switch_requested.connect(_on_world_switch_requested)
+	_minimap.new_world_requested.connect(_on_new_world_requested)
+	_minimap.import_vz_requested.connect(_on_import_vz_requested)
+	_minimap.publish_requested.connect(_on_publish_requested)
+	_minimap.duplicate_world_requested.connect(_on_duplicate_requested)
+	_minimap.reset_world_requested.connect(_on_reset_requested)
 	_delete_dialog = ConfirmationDialog.new()
 	_delete_dialog.title = "Delete region"
 	_delete_dialog.ok_button_text = "Delete"
 	_delete_dialog.confirmed.connect(_on_delete_region_confirmed)
 	add_child(_delete_dialog)
+	_name_dialog = ConfirmationDialog.new()
+	_name_dialog.ok_button_text = "Create"
+	_name_edit = LineEdit.new()
+	_name_edit.placeholder_text = "world name (letters, digits, - _)"
+	_name_edit.custom_minimum_size = Vector2(260, 0)
+	_name_edit.text_submitted.connect(func(_t: String) -> void:
+		_name_dialog.hide()
+		_on_name_dialog_confirmed())
+	_name_dialog.add_child(_name_edit)
+	_name_dialog.register_text_enter(_name_edit)
+	_name_dialog.confirmed.connect(_on_name_dialog_confirmed)
+	add_child(_name_dialog)
+	_publish_dialog = ConfirmationDialog.new()
+	_publish_dialog.title = "Publish to Vanzemala"
+	_publish_dialog.ok_button_text = "Publish"
+	_publish_dialog.confirmed.connect(_on_publish_confirmed)
+	add_child(_publish_dialog)
+	_reset_dialog = ConfirmationDialog.new()
+	_reset_dialog.title = "Reset world"
+	_reset_dialog.ok_button_text = "Reset"
+	_reset_dialog.confirmed.connect(_reset_world_confirmed)
+	add_child(_reset_dialog)
+	_worlds_refresh()
 
 
 func _on_minimap_jump(target: Vector3) -> void:
@@ -313,6 +632,7 @@ func _on_minimap_jump(target: Vector3) -> void:
 			ground = 0.0
 		var y: float = maxf(_camera.global_position.y, ground + 60.0)
 		_camera.global_position = Vector3(target.x, y, target.z)
+	_pawn_mode.notify_camera_teleport()
 	_toasts.show_toast("Jumped to region (%d, %d)" % [
 		floori(target.x / _region_span()), floori(target.z / _region_span())])
 
@@ -348,6 +668,7 @@ func _on_create_region() -> void:
 	if _terrain.data.has_region(loc):
 		_toasts.show_toast("Region (%d, %d) already exists" % [loc.x, loc.y])
 		return
+	_session_backup()
 	_terrain.data.add_region_blank(loc, true)
 	_terrain.data.save_directory(_settings.world_data_path)
 	_refresh_world_info()
@@ -374,6 +695,7 @@ func _on_delete_region() -> void:
 func _on_delete_region_confirmed() -> void:
 	if not _terrain.data.has_region(_pending_delete_loc):
 		return
+	_session_backup()
 	_terrain.data.remove_region(_terrain.data.get_region(_pending_delete_loc), true)
 	_terrain.data.save_directory(_settings.world_data_path)
 	_refresh_world_info()
@@ -387,9 +709,11 @@ func _set_mode(mode: int) -> void:
 	_sculpt_mode.set_active(mode == MODE_SCULPT)
 	_material_mode.set_active(mode == MODE_MATERIAL)
 	_layout_mode.set_active(mode == MODE_LAYOUT)
+	_pawn_mode.set_active(mode == MODE_PAWN)
 	_sculpt_panel.visible = mode == MODE_SCULPT
 	_material_panel.visible = mode == MODE_MATERIAL
 	_layout_panel.visible = mode == MODE_LAYOUT
+	_pawn_panel.visible = mode == MODE_PAWN
 	# The materials dock is toggleable from the bar in any mode, and entering
 	# Paint mode always brings it up — painting without the palette is useless.
 	if mode == MODE_MATERIAL and _settings != null and not _settings.ui_materials_visible:
@@ -445,6 +769,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				_toasts.show_toast("Bookmark %d set" % (slot + 1))
 			elif _settings.has_bookmark(slot):
 				_camera.jump_to(_settings.get_bookmark(slot))
+				_pawn_mode.notify_camera_teleport()
 				_toasts.show_toast("Bookmark %d" % (slot + 1))
 			else:
 				_toasts.show_toast("Bookmark %d is empty — Shift+F%d sets it" % [slot + 1, slot + 1])
@@ -515,6 +840,7 @@ func _shutdown() -> void:
 		return
 	if _settings != null:
 		_camera.write_state_to(_settings)
+		_settings.set_world_camera(_settings.world_data_path, _camera.persistable_transform())
 		var look: Dictionary = _panel.current_state()
 		_settings.ll_nearest_filter = look["nearest"]
 		_settings.ll_environment_on = look["environment"]
@@ -881,6 +1207,205 @@ func _run_roundtrip_b(report_path: String) -> void:
 	report["max_height_diff"] = max_diff
 	report["pass"] = compared > 100 and max_diff < 0.001
 	_write_report(report_path, report)
+	_shutdown()
+
+
+## M5 pawn verification: spawn, measure gait speeds, follow-cam drift,
+## off-region walking, dolly, removal.
+func _run_pawn_test(report_path: String) -> void:
+	for i: int in 30:
+		await get_tree().process_frame
+	var report: Dictionary = {}
+	_set_mode(MODE_PAWN)
+
+	var spots: Array = [Vector3(400, 0, 400), Vector3(430, 0, 400), Vector3(400, 0, 430)]
+	for s: Vector3 in spots:
+		_pawn_mode.debug_spawn(s)
+	report["spawned"] = _pawns.count()
+	var p0: Vector3 = _pawns.get_pawn_position(0)
+	var ground: float = _terrain.data.get_height(p0)
+	report["spawn_y_matches_ground"] = absf(p0.y - ground) < 0.01
+
+	# Walk speed: order pawn 0 +40 m east, integrate over ~1.5 s.
+	_pawns.select(0)
+	_pawn_mode.debug_order(0, p0 + Vector3(40, 0, 0), false)
+	var start: Vector3 = _pawns.get_pawn_position(0)
+	var elapsed: float = 0.0
+	for i: int in 90:
+		var dt: float = get_process_delta_time()
+		elapsed += dt
+		await get_tree().process_frame
+	var walked: float = Vector2(
+		_pawns.get_pawn_position(0).x - start.x,
+		_pawns.get_pawn_position(0).z - start.z).length()
+	report["walk_speed"] = walked / elapsed
+
+	# Run speed on pawn 1.
+	_pawns.select(1)
+	var p1: Vector3 = _pawns.get_pawn_position(1)
+	_pawn_mode.debug_order(1, p1 + Vector3(0, 0, 120), true)
+	start = _pawns.get_pawn_position(1)
+	elapsed = 0.0
+	for i: int in 90:
+		elapsed += get_process_delta_time()
+		await get_tree().process_frame
+	walked = Vector2(
+		_pawns.get_pawn_position(1).x - start.x,
+		_pawns.get_pawn_position(1).z - start.z).length()
+	report["run_speed"] = walked / elapsed
+
+	# Follow-cam drift while pawn 1 keeps running.
+	_pawn_mode.set_follow(true)
+	var offset0: Vector3 = _camera.global_position - _pawns.get_pawn_position(1)
+	var max_drift: float = 0.0
+	for i: int in 30:
+		await get_tree().process_frame
+		var offset: Vector3 = _camera.global_position - _pawns.get_pawn_position(1)
+		max_drift = maxf(max_drift, (offset - offset0).length())
+	report["follow_drift"] = max_drift
+	_pawn_mode.set_follow(false)
+
+	# Off-region walk: order pawn 2 far outside any region; y must hold steady.
+	var p2: Vector3 = _pawns.get_pawn_position(2)
+	_pawns.select(2)
+	_pawn_mode.debug_order(2, Vector3(-500, 0, -500), true)
+	for i: int in 60:
+		await get_tree().process_frame
+	report["offregion_y_finite"] = is_finite(_pawns.get_pawn_position(2).y)
+
+	var cam_before: Vector3 = _camera.global_position
+	_camera.dolly(3.0, false)
+	report["dolly_moved"] = cam_before.distance_to(_camera.global_position) > 1.0
+
+	_pawns.remove(0)
+	report["after_remove"] = _pawns.count()
+	_pawn_mode.clear_all()
+	report["after_clear"] = _pawns.count()
+	_write_report(report_path, report)
+	for i: int in 5:
+		await get_tree().process_frame
+	_save_screenshot(report_path + ".png")
+	_shutdown()
+
+
+## M5 workspace verification. Boot with worlddir=<tmp>/world_a,
+## sandboxroot=<tmp>/sboxes, vzdir=<tmp>/fake_vz (marker file pre-seeded).
+func _run_world_test(report_path: String) -> void:
+	for i: int in 30:
+		await get_tree().process_frame
+	var report: Dictionary = {}
+	var world_a: String = _settings.world_data_path
+	# debug_stroke drives the active mode's pipeline — like every stroke test,
+	# run in Sculpt mode regardless of the user's persisted boot mode.
+	_set_mode(MODE_SCULPT)
+
+	_props_store.add_prop("hut", Vector3(400, 0, 400), 0.0, 1.0)
+	var probe := Vector3(500, 0, 500)
+	var height_a: float = _terrain.data.get_height(probe)
+	report["a_props"] = _props_store.count()
+
+	# Bisect diagnostics: strokes must bite (a) at boot, (b) after switches.
+	_sculpt_brush.size = 40.0
+	_sculpt_brush.strength = 1.0
+	var h0: float = _terrain.data.get_height(Vector3(700, 0, 700))
+	await _sculpt_mode.debug_stroke(TerrainEditorDriver.Tool.RAISE,
+		Vector3(700, 0, 700), Vector3(700, 0, 700), 10)
+	report["dbg_boot_stroke_delta"] = _terrain.data.get_height(Vector3(700, 0, 700)) - h0
+	_history.undo()
+
+	# New sandbox B.
+	var path_b: String = WorldDirs.sandbox_path(_settings, "wt_b")
+	DirAccess.make_dir_recursive_absolute(path_b)
+	_switch_world(path_b)
+	report["b_active"] = WorldDirs.is_same_dir(_settings.world_data_path, path_b)
+	report["b_props_isolated"] = _props_store.count() == 0
+	report["b_regions"] = _terrain.data.get_region_count()
+	report["b_palette_loaded"] = _registry.get_defs().size() > 0
+	report["b_undo_reset"] = _history.undo_count() == 0
+
+	# First save in B triggers exactly one backup slot; second save adds none.
+	_sculpt_brush.size = 40.0
+	_sculpt_brush.strength = 1.0
+	var hb: float = _terrain.data.get_height(Vector3(410, 0, 410))
+	await _sculpt_mode.debug_stroke(TerrainEditorDriver.Tool.RAISE,
+		Vector3(400, 0, 400), Vector3(420, 0, 420), 10)
+	report["dbg_b_stroke_delta"] = _terrain.data.get_height(Vector3(410, 0, 410)) - hb
+	# Direct driver stroke (bypasses SculptMode) — splits the suspect layers.
+	var hd: float = _terrain.data.get_height(Vector3(600, 0, 600))
+	_driver.set_tool(TerrainEditorDriver.Tool.RAISE)
+	_driver.begin_stroke(Vector3(600, 0, 600), 0.0)
+	for i: int in 15:
+		await get_tree().process_frame
+		_driver.stroke_to(Vector3(600, 0, 600), 0.0)
+	_driver.end_stroke()
+	report["dbg_b_direct_delta"] = _terrain.data.get_height(Vector3(600, 0, 600)) - hd
+	report["dbg_mode"] = _mode
+	_autosave.save_now(true)
+	var slot1: String = path_b.path_join(".backups/slot-1")
+	report["b_backup_slot1"] = DirAccess.dir_exists_absolute(slot1)
+	await _sculpt_mode.debug_stroke(TerrainEditorDriver.Tool.RAISE,
+		Vector3(430, 0, 430), Vector3(440, 0, 440), 10)
+	_autosave.save_now(true)
+	report["b_backup_slot2_absent"] = not DirAccess.dir_exists_absolute(
+		path_b.path_join(".backups/slot-2"))
+	_terrain.data.add_region_blank(Vector2i(1, 0), true)
+	_terrain.data.save_directory(_settings.world_data_path)
+
+	# Back to A: everything must be exactly as left.
+	_switch_world(world_a)
+	report["a_props_back"] = _props_store.count()
+	report["a_height_stable"] = absf(_terrain.data.get_height(probe) - height_a) < 0.001
+	report["a_no_b_region"] = not _terrain.data.has_region(Vector2i(1, 0))
+
+	# Import VZ (fake dir with marker) into a sandbox.
+	_name_dialog_purpose = NamePurpose.IMPORT_VZ
+	_name_edit.text = "wt_import"
+	_on_name_dialog_confirmed()
+	report["import_active"] = _settings.world_data_path.get_file() == "wt_import"
+	report["import_has_marker"] = FileAccess.file_exists(
+		_settings.world_data_path.path_join("vz_marker.txt"))
+
+	# Publish the import back over fake VZ.
+	FileAccess.open(_settings.world_data_path.path_join("sandbox_marker.txt"),
+		FileAccess.WRITE).store_string("from sandbox")
+	_on_publish_confirmed()
+	report["publish_marker_arrived"] = FileAccess.file_exists(
+		_settings.vz_world_path.path_join("sandbox_marker.txt"))
+	report["publish_backup_kept_old"] = FileAccess.file_exists(
+		_settings.sandbox_root.path_join("_vz_backups/slot-1/vz_marker.txt"))
+	report["publish_no_residue"] = not DirAccess.dir_exists_absolute(
+		_settings.vz_world_path + ".publish-old")
+
+	# Duplicate the active sandbox, then reset the copy.
+	_name_dialog_purpose = NamePurpose.DUPLICATE
+	_name_edit.text = "wt_dup"
+	_on_name_dialog_confirmed()
+	report["dup_active"] = _settings.world_data_path.get_file() == "wt_dup"
+	report["dup_has_marker"] = FileAccess.file_exists(
+		_settings.world_data_path.path_join("vz_marker.txt"))
+
+	_props_store.add_prop("hut", Vector3(300, 0, 300), 0.0, 1.0)
+	var reset_probe := Vector3(500, 0, 500)
+	var seed_height: float = _terrain.data.get_height(reset_probe)
+	_sculpt_brush.size = 40.0
+	_sculpt_brush.strength = 1.0
+	await _sculpt_mode.debug_stroke(TerrainEditorDriver.Tool.RAISE,
+		Vector3(490, 0, 490), Vector3(510, 0, 510), 10)
+	report["reset_stroke_changed_height"] = \
+		absf(_terrain.data.get_height(reset_probe) - seed_height) > 0.5
+	_reset_world_confirmed()
+	report["reset_props_gone"] = _props_store.count() == 0
+	report["reset_regions"] = _terrain.data.get_region_count()
+	report["reset_height_back_to_seed"] = \
+		absf(_terrain.data.get_height(reset_probe) - seed_height) < 0.001
+	report["reset_materials_kept"] = FileAccess.file_exists(
+		_settings.world_data_path.path_join("materials.json"))
+	report["reset_backup_exists"] = DirAccess.dir_exists_absolute(
+		_settings.world_data_path.path_join(".backups/slot-1"))
+	_write_report(report_path, report)
+	for i: int in 5:
+		await get_tree().process_frame
+	_save_screenshot(report_path + ".png")
 	_shutdown()
 
 

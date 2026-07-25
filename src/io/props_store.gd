@@ -10,6 +10,9 @@ signal props_changed
 
 const FILE_NAME: String = "props.json"
 
+## Called before the actual disk write (session backup rotation, M5).
+var backup_hook: Callable = Callable()
+
 var _world_dir: String = ""
 var _parent: Node3D = null
 var _props: Array[Dictionary] = []  # {shape, position: Vector3, rotation: Vector3, scale, node}
@@ -17,6 +20,8 @@ var _selected: int = -1
 
 
 func load_props(world_dir: String, parent: Node3D) -> void:
+	if _parent != null and not _props.is_empty():
+		unload()
 	_world_dir = world_dir
 	_parent = parent
 	_props.clear()
@@ -49,6 +54,16 @@ func load_props(world_dir: String, parent: Node3D) -> void:
 			"rotation": rot,
 			"scale": maxf(float(entry.get("scale", 1.0)), 0.05),
 		})
+	props_changed.emit()
+
+
+## World switch (M5): free spawned nodes deterministically and clear state.
+func unload() -> void:
+	select(-1)
+	for p: Dictionary in _props:
+		(p["node"] as Node3D).free()
+	_props.clear()
+	_selected = -1
 	props_changed.emit()
 
 
@@ -157,6 +172,8 @@ func nearest_index(to: Vector3) -> int:
 
 
 func save() -> void:
+	if backup_hook.is_valid():
+		backup_hook.call()
 	var out: Array = []
 	for p: Dictionary in _props:
 		var pos: Vector3 = p["position"]

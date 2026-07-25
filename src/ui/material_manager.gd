@@ -45,6 +45,7 @@ func _ready() -> void:
 	title_row.add_child(title)
 	var new_button := Button.new()
 	new_button.text = "+ New"
+	new_button.tooltip_text = "Create a material on the next free ID (0-31) — IDs are forever, never reused"
 	new_button.focus_mode = Control.FOCUS_NONE
 	new_button.pressed.connect(_on_new_pressed)
 	title_row.add_child(new_button)
@@ -56,6 +57,7 @@ func _ready() -> void:
 
 	_name_edit = LineEdit.new()
 	_name_edit.placeholder_text = "name"
+	_name_edit.tooltip_text = "Material name — applies on Enter or when the field loses focus"
 	_name_edit.text_submitted.connect(func(_t: String) -> void: _commit())
 	_name_edit.focus_exited.connect(_commit)
 	box.add_child(_name_edit)
@@ -75,6 +77,7 @@ func _ready() -> void:
 	_uv_spin.min_value = 0.001
 	_uv_spin.max_value = 2.0
 	_uv_spin.step = 0.005
+	_uv_spin.tooltip_text = "Texture repeat scale — smaller = larger texels on the ground"
 	_uv_spin.value_changed.connect(func(_v: float) -> void: _commit())
 	uv_row.add_child(_uv_spin)
 	uv_row.add_child(_make_field_label("movement_cost"))
@@ -82,6 +85,7 @@ func _ready() -> void:
 	_cost_spin.min_value = 0.0
 	_cost_spin.max_value = 100.0
 	_cost_spin.step = 0.1
+	_cost_spin.tooltip_text = "Gameplay movement cost — exported to the sim in the bundle"
 	_cost_spin.value_changed.connect(func(_v: float) -> void: _commit())
 	uv_row.add_child(_cost_spin)
 
@@ -91,11 +95,13 @@ func _ready() -> void:
 	tags_row.add_child(_make_field_label("tags"))
 	_tags_edit = LineEdit.new()
 	_tags_edit.placeholder_text = "comma, separated"
+	_tags_edit.tooltip_text = "Gameplay tags, comma-separated (e.g. road) — deprecation is the button, not a tag you type"
 	_tags_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_tags_edit.text_submitted.connect(func(_t: String) -> void: _commit())
 	_tags_edit.focus_exited.connect(_commit)
 	tags_row.add_child(_tags_edit)
 	_deprecate_button = Button.new()
+	_deprecate_button.tooltip_text = "Retire this ID (hidden from hotkeys, dimmed in palette) — reversible, the ID stays occupied forever"
 	_deprecate_button.focus_mode = Control.FOCUS_NONE
 	_deprecate_button.pressed.connect(_on_deprecate_pressed)
 	tags_row.add_child(_deprecate_button)

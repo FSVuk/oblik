@@ -14,8 +14,9 @@ func _ready() -> void:
 	offset_right = -12.0
 	offset_top = ModeBar.BAR_HEIGHT + 54.0
 	# Stop above the minimap's corner so the two never overlap; anything
-	# taller clips rather than colliding.
-	offset_bottom = -330.0
+	# taller scrolls. The minimap grew a Worlds section in M5 — keep this
+	# in step with its height.
+	offset_bottom = -480.0
 	grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	grow_vertical = Control.GROW_DIRECTION_END
 	clip_contents = true

@@ -332,6 +332,8 @@ these without Alex's explicit sign-off (§2.2):**
 | LMB · Ctrl+LMB · Del · Esc | Layout: place (on ground) / select (on a model) · select nearest · delete selected · deselect |
 | Space *(added with gizmo)* | Layout: cycle gizmo — props move ↔ rotate, water move ↔ size |
 | `[` `]` / wheel (Shift+) | Layout: rotate prop 15° (scale); on water: surface height |
+| LMB · Del · Esc *(M5)* | Pawn mode: spawn/select/order (Shift-click = run) · remove · deselect |
+| Mouse wheel *(M5)* | Pawn mode (not flying): camera dolly zoom |
 *Accept: create a new material entirely in-app, paint a road with it across two regions,
 tweak its `movement_cost`, tint a hillside, Tab back and forth mid-flow.*
 
@@ -367,6 +369,27 @@ behind the bar's eye toggle, hotkey hints moved into tooltips. No frozen hotkeys
 **M5 — Comfort pass.** Brush feel tuning (spacing/flow), tooltips, autosave `.bak` rotation,
 any friction notes from real sessions. Definition of done: one full 30-minute session
 produces **zero** new friction notes.
+*Approved additions (Alex, 2026-07-25):*
+- **Pawn mode** (4th mode, bar button only): transient 1.8 m walking scale probes —
+  Kenshi-style click-to-move (walk 1.5 / run 6.0 m/s, Shift = run), wheel dollies the
+  camera, optional follow-cam, ground-snap via `get_height`. Fenced hard: no
+  persistence, no export, no undo, no AI beyond straight-line walk — reuses the §7.5
+  dummy_person mesh read-only. Not gameplay code; a measuring instrument.
+- **World workspaces**: sandboxes in `Documents/Zemljar-worlds/<name>/`; in-app
+  switcher in the map panel (Worlds section); Import VZ = full copy into a new
+  sandbox; **Publish = full replace of the VZ terrain dir** via rename-swap
+  (Windows-lock-safe abort) after an unconditional backup to
+  `Zemljar-worlds/_vz_backups/slot-1..3`. Zemljar never creates new directories
+  inside the vz-godot repo — sandbox session backups live in `<world>/.backups/`
+  (3 slots, rotated once per session before the first disk write). `settings.json`
+  fields: `vz_world_path`, `sandbox_root`, `world_cameras` (per-world camera memory).
+  World switching is an in-place synchronous teardown/reopen (setup-once/
+  retarget-only rule; NO await may enter `_switch_world`). **Reset** wipes the
+  active world's terrain/props/water back to fresh seed hills (materials +
+  textures KEPT, backup rotated unconditionally first, confirm dialog names the
+  world — extra warning when it is VZ); **Duplicate** copies the active world to
+  a new named sandbox. The driver rebuilds its Terrain3DEditor on every world
+  switch (fresh instance; the old one is a plain Object and gets freed).
 
 **Backlog (post-M5, in rough priority):** spline road tool (flatten + paint + tag along a
 path — the single biggest authoring time-saver for a Kenshi-like); procedural operator slot

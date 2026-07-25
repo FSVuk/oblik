@@ -32,6 +32,8 @@ static func get_icon(icon_name: String) -> ImageTexture:
 			_palette(img)
 		"map":
 			_map(img)
+		"pawn":
+			_pawn(img)
 	var tex: ImageTexture = ImageTexture.create_from_image(img)
 	_cache[icon_name] = tex
 	return tex
@@ -113,6 +115,19 @@ static func _floppy(img: Image) -> void:
 	_rect(img, 6, 13, 12, 8, label)
 	_rect(img, 8, 15, 8, 1, Color("9a9a9a"))
 	_rect(img, 8, 17, 8, 1, Color("9a9a9a"))
+
+
+static func _pawn(img: Image) -> void:
+	var body := Color("9e9aa2")
+	_rect(img, 9, 3, 6, 5, body)          # head
+	_rect(img, 8, 9, 8, 8, body)          # torso
+	_rect(img, 9, 17, 3, 5, body.darkened(0.15))   # legs
+	_rect(img, 13, 17, 3, 5, body.darkened(0.15))
+	_rect(img, 5, 10, 3, 6, body.darkened(0.1))    # arms
+	_rect(img, 16, 10, 3, 6, body.darkened(0.1))
+	# Motion chevrons
+	_rect(img, 2, 12, 2, 2, Color("2e7d32"))
+	_rect(img, 20, 12, 2, 2, Color("2e7d32"))
 
 
 static func _palette(img: Image) -> void:

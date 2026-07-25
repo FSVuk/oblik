@@ -10,6 +10,10 @@ const TEMPLATE_RES: String = "res://settings.template.json"
 var version: int = 1
 var world_data_path: String = ""
 var export_path: String = ""
+## The published truth (M5 workspaces): publish/import target, never a sandbox.
+var vz_world_path: String = "C:/Users/alexa/Documents/Vanzemla/godot/world/terrain"
+var sandbox_root: String = "C:/Users/alexa/Documents/Zemljar-worlds"
+var world_cameras: Dictionary = {}  # normalized world path -> 12-float array
 var autosave_minutes: float = 3.0
 var undo_history: int = 32
 
@@ -67,6 +71,9 @@ func save() -> void:
 		"version": version,
 		"world_data_path": world_data_path,
 		"export_path": export_path,
+		"vz_world_path": vz_world_path,
+		"sandbox_root": sandbox_root,
+		"world_cameras": world_cameras.duplicate(),
 		"autosave_minutes": autosave_minutes,
 		"undo_history": undo_history,
 		"camera": {
@@ -115,6 +122,11 @@ func _apply_dict(d: Dictionary) -> void:
 	version = int(d.get("version", version))
 	world_data_path = str(d.get("world_data_path", world_data_path))
 	export_path = str(d.get("export_path", export_path))
+	vz_world_path = str(d.get("vz_world_path", vz_world_path))
+	sandbox_root = str(d.get("sandbox_root", sandbox_root))
+	var cams: Variant = d.get("world_cameras", {})
+	if cams is Dictionary:
+		world_cameras = cams
 	autosave_minutes = float(d.get("autosave_minutes", autosave_minutes))
 	undo_history = int(d.get("undo_history", undo_history))
 	var cam: Dictionary = d.get("camera", {})
@@ -143,7 +155,7 @@ func _apply_dict(d: Dictionary) -> void:
 	mat_gamma = float(material.get("gamma", mat_gamma))
 	selected_material = clampi(int(material.get("selected", selected_material)), 0, MaterialDef.MAX_ID)
 	tint_color = Color.from_string(str(material.get("tint_color", "")), tint_color)
-	active_mode = clampi(int(d.get("active_mode", active_mode)), 0, 2)
+	active_mode = clampi(int(d.get("active_mode", active_mode)), 0, 3)
 	var ui: Dictionary = d.get("ui", {})
 	ui_materials_visible = bool(ui.get("materials_visible", ui_materials_visible))
 	ui_minimap_visible = bool(ui.get("minimap_visible", ui_minimap_visible))
@@ -153,6 +165,18 @@ func _apply_dict(d: Dictionary) -> void:
 			var entry: Variant = marks[i]
 			if entry is Array and (entry as Array).size() == 12:
 				bookmarks[i] = entry
+
+
+func set_world_camera(world_path: String, t: Transform3D) -> void:
+	world_cameras[WorldDirs.normalize(world_path)] = _transform_to_array(t)
+
+
+## Transform3D, or null when this world has no remembered camera.
+func get_world_camera(world_path: String) -> Variant:
+	var entry: Variant = world_cameras.get(WorldDirs.normalize(world_path))
+	if entry is Array and (entry as Array).size() == 12:
+		return _array_to_transform(entry)
+	return null
 
 
 func set_bookmark(slot: int, t: Transform3D) -> void:

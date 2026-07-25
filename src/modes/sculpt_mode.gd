@@ -12,6 +12,7 @@ extends Node
 ## Undo/redo/save chords are global and live in main.gd.
 
 signal tool_changed(tool: TerrainEditorDriver.Tool)
+signal void_clicked
 
 const SIZE_STEP: float = 1.12
 const STRENGTH_STEP: float = 1.12
@@ -41,6 +42,14 @@ func setup(terrain: Terrain3D, camera: FlyCamera, brush: BrushState,
 	_driver = driver
 	_history = history
 	_ring = ring
+
+
+## World switch (M5): reassign the terrain ref ONLY — setup() connects signals
+## exactly once at boot and must never run twice.
+func retarget(terrain: Terrain3D) -> void:
+	if _stroking:
+		_end_stroke()
+	_terrain = terrain
 
 
 ## Mode activation: takes over the driver with this mode's brush and tool.
@@ -123,9 +132,12 @@ func _handle_mouse_button(mb: InputEventMouseButton) -> void:
 		return
 	match mb.button_index:
 		MOUSE_BUTTON_LEFT:
-			if mb.pressed and _hit_valid:
-				_begin_stroke()
-			elif not mb.pressed and _stroking:
+			if mb.pressed:
+				if _hit_valid:
+					_begin_stroke()
+				else:
+					void_clicked.emit()
+			elif _stroking:
 				_end_stroke()
 			get_viewport().set_input_as_handled()
 		MOUSE_BUTTON_WHEEL_UP:

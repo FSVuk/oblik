@@ -14,6 +14,9 @@ const DEFAULT_SIZE: float = 64.0
 const DEFAULT_COLOR := Color("3a6b7a")
 const DEFAULT_OPACITY: float = 0.55
 
+## Called before the actual disk write (session backup rotation, M5).
+var backup_hook: Callable = Callable()
+
 var _world_dir: String = ""
 var _parent: Node3D = null
 var _volumes: Array[Dictionary] = []  # {center: Vector2, size: Vector2, surface_y, color, opacity, node}
@@ -21,6 +24,8 @@ var _selected: int = -1
 
 
 func load_water(world_dir: String, parent: Node3D) -> void:
+	if _parent != null and not _volumes.is_empty():
+		unload()
 	_world_dir = world_dir
 	_parent = parent
 	_volumes.clear()
@@ -47,6 +52,16 @@ func load_water(world_dir: String, parent: Node3D) -> void:
 			"color": Color.from_string(str(entry.get("color", "")), DEFAULT_COLOR),
 			"opacity": clampf(float(entry.get("opacity", DEFAULT_OPACITY)), 0.05, 1.0),
 		})
+	water_changed.emit()
+
+
+## World switch (M5): free spawned nodes deterministically and clear state.
+func unload() -> void:
+	select(-1)
+	for v: Dictionary in _volumes:
+		(v["node"] as Node3D).free()
+	_volumes.clear()
+	_selected = -1
 	water_changed.emit()
 
 
@@ -168,6 +183,8 @@ func to_manifest_array() -> Array:
 
 
 func save() -> void:
+	if backup_hook.is_valid():
+		backup_hook.call()
 	var out: Array = []
 	for v: Dictionary in _volumes:
 		out.append({

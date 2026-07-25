@@ -38,6 +38,20 @@ func setup(terrain: Terrain3D, brush: BrushState) -> void:
 	set_brush(brush)
 
 
+## World switch (M5): a FRESH Terrain3DEditor per world. Re-pointing the old
+## one with set_terrain proved unreliable once its previous terrain was freed
+## (strokes silently no-op) — recreate instead. Terrain3DEditor is a plain
+## Object (the plugin calls editor.free() itself), so free the old one.
+func retarget(terrain: Terrain3D) -> void:
+	end_stroke()
+	_terrain = terrain
+	if _editor != null:
+		_editor.free()
+	_editor = Terrain3DEditor.new()
+	_editor.set_terrain(terrain)
+	_apply()
+
+
 ## Swaps the active BrushState — each mode keeps its own size/strength (§9 M2).
 func set_brush(brush: BrushState) -> void:
 	if _brush == brush:

@@ -64,11 +64,12 @@ func _ready() -> void:
 	_water_row = HBoxContainer.new()
 	_water_row.add_theme_constant_override("separation", 4)
 	row.add_child(_water_row)
-	_width_spin = _add_spin(_water_row, "w", 1.0, 4096.0, 1.0,
+	_width_spin = _add_spin(_water_row, "w", 1.0, 4096.0, 1.0, "Water width in meters (X)",
 		func(_v: float) -> void: water_size_changed.emit(Vector2(_width_spin.value, _length_spin.value)))
-	_length_spin = _add_spin(_water_row, "l", 1.0, 4096.0, 1.0,
+	_length_spin = _add_spin(_water_row, "l", 1.0, 4096.0, 1.0, "Water length in meters (Z)",
 		func(_v: float) -> void: water_size_changed.emit(Vector2(_width_spin.value, _length_spin.value)))
 	_surface_spin = _add_spin(_water_row, "y", -500.0, 2000.0, 0.05,
+		"Surface height in meters — [ ]/wheel also steps it",
 		func(v: float) -> void: water_surface_changed.emit(v))
 	_water_row.visible = false
 
@@ -76,7 +77,7 @@ func _ready() -> void:
 
 
 func _add_spin(parent: Control, label_text: String, minv: float, maxv: float,
-		step: float, on_changed: Callable) -> SpinBox:
+		step: float, tip: String, on_changed: Callable) -> SpinBox:
 	var label := Label.new()
 	label.text = label_text
 	label.add_theme_font_size_override("font_size", 12)
@@ -86,6 +87,7 @@ func _add_spin(parent: Control, label_text: String, minv: float, maxv: float,
 	spin.min_value = minv
 	spin.max_value = maxv
 	spin.step = step
+	spin.tooltip_text = tip
 	spin.value_changed.connect(on_changed)
 	parent.add_child(spin)
 	return spin

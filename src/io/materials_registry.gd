@@ -11,6 +11,9 @@ signal load_warning(message: String)
 const POLL_SECONDS: float = 1.0
 const TEXTURES_SUBDIR: String = "textures"
 
+## Called before the actual disk write (session backup rotation, M5).
+var backup_hook: Callable = Callable()
+
 var _world_dir: String = ""
 var _terrain: Terrain3D = null
 var _defs: Array[MaterialDef] = []
@@ -53,6 +56,8 @@ func get_albedo_texture(id: int) -> Texture2D:
 ## code path as external edits keeps in-app and hand-editing equivalent.
 
 func save_materials() -> bool:
+	if backup_hook.is_valid():
+		backup_hook.call()
 	var doc: Dictionary = _doc_raw.duplicate(true)
 	doc["version"] = int(doc.get("version", 1))
 	var out_materials: Array = []

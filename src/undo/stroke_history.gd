@@ -24,6 +24,16 @@ func setup(terrain: Terrain3D, cap: int) -> void:
 	_cap = maxi(cap, 1)
 
 
+## World switch (M5): drop all snapshots — they hold the old world's Images.
+func reset(terrain: Terrain3D) -> void:
+	_terrain = terrain
+	_undo_stack.clear()
+	_redo_stack.clear()
+	_current_maps = {}
+	_stroking = false
+	_emit_depth()
+
+
 func undo_count() -> int:
 	return _undo_stack.size()
 

@@ -2,6 +2,8 @@
   "version": 1,
   "world_data_path": "C:/Users/alexa/Documents/Vanzemla/godot/world/terrain",
   "export_path": "C:/Users/alexa/Documents/Vanzemla/godot/world/export",
+  "vz_world_path": "C:/Users/alexa/Documents/Vanzemla/godot/world/terrain",
+  "sandbox_root": "C:/Users/alexa/Documents/Zemljar-worlds",
   "autosave_minutes": 3,
   "undo_history": 32,
   "camera": {

@@ -51,6 +51,7 @@ func _ready() -> void:
 	_mode_buttons[0] = _tool_button(row, "sculpt", "Sculpt terrain (Tab)")
 	_mode_buttons[1] = _tool_button(row, "paint", "Paint materials (Tab)")
 	_mode_buttons[2] = _tool_button(row, "layout", "Layout — props & water (P)")
+	_mode_buttons[3] = _tool_button(row, "pawn", "Pawns — walking scale probes, Kenshi-style")
 	var group := ButtonGroup.new()
 	for mode: int in _mode_buttons.keys():
 		var button: Button = _mode_buttons[mode]

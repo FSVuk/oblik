@@ -12,6 +12,7 @@ extends Node
 
 signal tool_changed(tool: TerrainEditorDriver.Tool)
 signal material_selected(id: int)
+signal void_clicked
 
 const SIZE_STEP: float = 1.12
 const STRENGTH_STEP: float = 1.12
@@ -47,6 +48,15 @@ func setup(terrain: Terrain3D, camera: FlyCamera, brush: BrushState,
 	_driver = driver
 	_history = history
 	_ring = ring
+	_registry = registry
+
+
+## World switch (M5): reassign refs ONLY — never re-run setup() (it connects).
+## The registry is recreated per world, so it must be re-handed too.
+func retarget(terrain: Terrain3D, registry: MaterialsRegistry) -> void:
+	if _stroking:
+		_end_stroke()
+	_terrain = terrain
 	_registry = registry
 
 
@@ -155,9 +165,12 @@ func _handle_mouse_button(mb: InputEventMouseButton) -> void:
 		return
 	match mb.button_index:
 		MOUSE_BUTTON_LEFT:
-			if mb.pressed and _hit_valid:
-				_begin_stroke(mb.ctrl_pressed)
-			elif not mb.pressed and _stroking:
+			if mb.pressed:
+				if _hit_valid:
+					_begin_stroke(mb.ctrl_pressed)
+				else:
+					void_clicked.emit()
+			elif _stroking:
 				_end_stroke()
 			get_viewport().set_input_as_handled()
 		MOUSE_BUTTON_WHEEL_UP:

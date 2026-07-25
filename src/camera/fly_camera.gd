@@ -156,6 +156,16 @@ func _adjust_ortho_size(factor: float) -> void:
 	size = _ortho_size
 
 
+## Pawn-mode wheel (M5): dolly along the view direction. In top-down this is
+## an ortho zoom instead — same intent, right mechanics.
+func dolly(steps: float, boosted: bool) -> void:
+	if _top_down:
+		_adjust_ortho_size(pow(1.0 / SPEED_STEP, signf(steps)))
+		return
+	var step_m: float = maxf(move_speed * 0.5, 2.0) * (boost_multiplier if boosted else 1.0)
+	global_position += -global_basis.z * steps * step_m
+
+
 func apply_saved_state(settings: AppSettings) -> void:
 	move_speed = clampf(settings.cam_move_speed, SPEED_MIN, SPEED_MAX)
 	boost_multiplier = settings.cam_boost_multiplier

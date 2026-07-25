@@ -44,6 +44,11 @@ func rebuild(defs: Array[MaterialDef], registry: MaterialsRegistry,
 		row.flat = true
 		row.focus_mode = Control.FOCUS_NONE
 		row.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		var key_hint: String = ""
+		if hotkey_of.has(def.id):
+			key_hint = " · hotkey %s" % hotkey_of[def.id]
+		row.tooltip_text = "Paint with %s (id %d)%s — click selects it and opens Paint mode%s" % [
+			def.name, def.id, key_hint, " · DEPRECATED" if def.is_deprecated() else ""]
 		row.pressed.connect(func() -> void: material_clicked.emit(def.id))
 		_rows.add_child(row)
 		_row_buttons[def.id] = row

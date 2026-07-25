@@ -1,4 +1,4 @@
-[gd_scene load_steps=21 format=3]
+[gd_scene load_steps=24 format=3]
 
 [ext_resource type="Script" path="res://src/main.gd" id="1"]
 [ext_resource type="Script" path="res://src/camera/fly_camera.gd" id="2"]
@@ -20,6 +20,9 @@
 [ext_resource type="Script" path="res://src/io/water_store.gd" id="18"]
 [ext_resource type="Script" path="res://src/gizmo/transform_gizmo.gd" id="19"]
 [ext_resource type="Script" path="res://src/ui/mode_bar.gd" id="20"]
+[ext_resource type="Script" path="res://src/pawns/pawn_manager.gd" id="21"]
+[ext_resource type="Script" path="res://src/modes/pawn_mode.gd" id="22"]
+[ext_resource type="Script" path="res://src/ui/pawn_panel.gd" id="23"]
 
 [node name="Main" type="Node3D"]
 script = ExtResource("1")
@@ -56,6 +59,14 @@ script = ExtResource("18")
 [node name="TransformGizmo" type="Node3D" parent="."]
 script = ExtResource("19")
 
+[node name="Pawns" type="Node" parent="."]
+script = ExtResource("21")
+
+[node name="PawnsRoot" type="Node3D" parent="."]
+
+[node name="PawnMode" type="Node" parent="."]
+script = ExtResource("22")
+
 [node name="Autosave" type="Node" parent="."]
 script = ExtResource("8")
 
@@ -91,6 +102,9 @@ script = ExtResource("11")
 
 [node name="LayoutPanel" type="PanelContainer" parent="UI"]
 script = ExtResource("15")
+
+[node name="PawnPanel" type="PanelContainer" parent="UI"]
+script = ExtResource("23")
 
 [node name="Minimap" type="PanelContainer" parent="UI"]
 script = ExtResource("16")

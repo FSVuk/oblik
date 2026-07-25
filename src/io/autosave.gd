@@ -13,6 +13,8 @@ var _world_dir: String = ""
 var _dirty: bool = false
 var _interval_timer: Timer = null
 var _debounce_timer: Timer = null
+## Called before the actual disk write (session backup rotation, M5).
+var backup_hook: Callable = Callable()
 
 
 func setup(terrain: Terrain3D, world_dir: String, interval_minutes: float) -> void:
@@ -29,6 +31,18 @@ func setup(terrain: Terrain3D, world_dir: String, interval_minutes: float) -> vo
 	_debounce_timer.wait_time = STROKE_DEBOUNCE_SECONDS
 	_debounce_timer.timeout.connect(func() -> void: save_now())
 	add_child(_debounce_timer)
+
+
+## World switch (M5): reassign refs ONLY — never re-run setup(), it would
+## add_child a duplicate pair of timers.
+func retarget(terrain: Terrain3D, world_dir: String) -> void:
+	_terrain = terrain
+	_world_dir = world_dir
+	_dirty = false
+	if _debounce_timer != null:
+		_debounce_timer.stop()
+	if _interval_timer != null:
+		_interval_timer.start()
 
 
 func is_dirty() -> bool:
@@ -50,6 +64,8 @@ func save_now(manual: bool = false) -> int:
 	for loc: Vector2i in _terrain.data.get_region_locations():
 		if _terrain.data.get_region(loc).modified:
 			modified_count += 1
+	if backup_hook.is_valid():
+		backup_hook.call()
 	_terrain.data.save_directory(_world_dir)
 	_dirty = false
 	saved.emit(modified_count, manual)
