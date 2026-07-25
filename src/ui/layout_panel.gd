@@ -6,6 +6,7 @@ extends PanelContainer
 signal kind_selected(kind: int)
 signal water_size_changed(size: Vector2)
 signal water_surface_changed(surface_y: float)
+signal prop_position_changed(position: Vector3)
 
 const KIND_DEFS: Array = [
 	[LayoutMode.Kind.PERSON, "H", "Person"],
@@ -21,6 +22,10 @@ var _water_row: HBoxContainer
 var _width_spin: SpinBox
 var _length_spin: SpinBox
 var _surface_spin: SpinBox
+var _prop_row: HBoxContainer
+var _px_spin: SpinBox
+var _py_spin: SpinBox
+var _pz_spin: SpinBox
 
 
 func _ready() -> void:
@@ -73,6 +78,19 @@ func _ready() -> void:
 		func(v: float) -> void: water_surface_changed.emit(v))
 	_water_row.visible = false
 
+	_prop_row = HBoxContainer.new()
+	_prop_row.add_theme_constant_override("separation", 4)
+	row.add_child(_prop_row)
+	var emit_pos := func(_v: float) -> void:
+		prop_position_changed.emit(Vector3(_px_spin.value, _py_spin.value, _pz_spin.value))
+	_px_spin = _add_spin(_prop_row, "x", -4096.0, 36864.0, 0.1,
+		"Prop position X (m) — manual entry; the gizmo follows", emit_pos)
+	_py_spin = _add_spin(_prop_row, "y", -4096.0, 36864.0, 0.1,
+		"Prop position Y (m) — height; placement snaps to ground, this frees it", emit_pos)
+	_pz_spin = _add_spin(_prop_row, "z", -4096.0, 36864.0, 0.1,
+		"Prop position Z (m) — manual entry; the gizmo follows", emit_pos)
+	_prop_row.visible = false
+
 	show_selection_none()
 
 
@@ -102,20 +120,27 @@ func sync_kind(kind: int) -> void:
 func show_selection_none() -> void:
 	_selection_label.text = "nothing selected — click a model, or Ctrl+LMB picks the nearest"
 	_water_row.visible = false
+	_prop_row.visible = false
 
 
 func show_prop_selection(prop: Dictionary, index: int, gizmo_hint: String) -> void:
 	var rot: Vector3 = prop["rotation"]
+	var pos: Vector3 = prop["position"]
 	_selection_label.text = "selected  %s #%d · rot (%.0f, %.0f, %.0f)° · ×%.2f    %s" % [
 		prop["shape"], index,
 		rad_to_deg(rot.x), rad_to_deg(rot.y), rad_to_deg(rot.z),
 		prop["scale"], gizmo_hint]
 	_water_row.visible = false
+	_prop_row.visible = true
+	_px_spin.set_value_no_signal(pos.x)
+	_py_spin.set_value_no_signal(pos.y)
+	_pz_spin.set_value_no_signal(pos.z)
 
 
 func show_water_selection(volume: Dictionary, index: int, gizmo_hint: String) -> void:
 	var size: Vector2 = volume["size"]
 	_selection_label.text = "selected  water #%d    %s" % [index, gizmo_hint]
+	_prop_row.visible = false
 	_water_row.visible = true
 	_width_spin.set_value_no_signal(size.x)
 	_length_spin.set_value_no_signal(size.y)

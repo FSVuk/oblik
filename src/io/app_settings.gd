@@ -36,6 +36,8 @@ var sculpt_tool: int = 0
 var sculpt_size: float = 30.0
 var sculpt_strength: float = 0.4
 var sculpt_gamma: float = 1.0
+var sculpt_terrace_step: float = 4.0
+var sculpt_feather_width: float = 64.0
 
 var active_mode: int = 0  # 0 sculpt, 1 material, 2 layout
 var bookmarks: Array = [null, null, null, null, null, null, null, null]
@@ -94,6 +96,8 @@ func save() -> void:
 			"size": sculpt_size,
 			"strength": sculpt_strength,
 			"gamma": sculpt_gamma,
+			"terrace_step": sculpt_terrace_step,
+			"feather_width": sculpt_feather_width,
 		},
 		"material": {
 			"tool": mat_tool,
@@ -148,6 +152,8 @@ func _apply_dict(d: Dictionary) -> void:
 	sculpt_size = float(sculpt.get("size", sculpt_size))
 	sculpt_strength = float(sculpt.get("strength", sculpt_strength))
 	sculpt_gamma = float(sculpt.get("gamma", sculpt_gamma))
+	sculpt_terrace_step = float(sculpt.get("terrace_step", sculpt_terrace_step))
+	sculpt_feather_width = float(sculpt.get("feather_width", sculpt_feather_width))
 	var material: Dictionary = d.get("material", {})
 	mat_tool = clampi(int(material.get("tool", mat_tool)), 0, TerrainEditorDriver.Tool.size() - 1)
 	mat_size = float(material.get("size", mat_size))

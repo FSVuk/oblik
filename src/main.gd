@@ -191,6 +191,10 @@ func _ready() -> void:
 		_run_giz_test.call_deferred(_args["giztest"])
 	if _args.has("worldtest"):
 		_run_world_test.call_deferred(_args["worldtest"])
+	if _args.has("toolstest"):
+		_run_tools_test.call_deferred(_args["toolstest"])
+	if _args.has("brushdemo"):
+		_run_brush_demo.call_deferred(_args["brushdemo"])
 	if _args.has("pawntest"):
 		_run_pawn_test.call_deferred(_args["pawntest"])
 	if _args.has("export"):
@@ -242,6 +246,15 @@ func _setup_editing() -> void:
 
 	_sculpt_mode.void_clicked.connect(_on_void_clicked)
 	_material_mode.void_clicked.connect(_on_void_clicked)
+	_sculpt_mode.notice.connect(func(text: String) -> void: _toasts.show_toast(text))
+	_sculpt_mode.terrace_step = _settings.sculpt_terrace_step
+	_sculpt_mode.feather_width = _settings.sculpt_feather_width
+	_sculpt_panel.terrace_step_changed.connect(func(v: float) -> void:
+		_sculpt_mode.terrace_step = v)
+	_sculpt_panel.feather_width_changed.connect(func(v: float) -> void:
+		_sculpt_mode.feather_width = v)
+	_sculpt_panel.feather_pressed.connect(_sculpt_mode.apply_feather)
+	_sculpt_panel.sync_tool_params(_settings.sculpt_terrace_step, _settings.sculpt_feather_width)
 	_sculpt_mode.tool_changed.connect(_sculpt_panel.sync_tool)
 	_sculpt_panel.tool_selected.connect(_sculpt_mode.select_tool)
 	_sculpt_panel.size_changed.connect(func(v: float) -> void: _sculpt_brush.size = v)
@@ -549,6 +562,10 @@ func _setup_layout() -> void:
 	_layout_panel.water_surface_changed.connect(func(y: float) -> void:
 		if _layout_mode.selection_kind() == LayoutMode.SelKind.WATER:
 			_water_store.set_surface_y(_layout_mode.selection_index(), y))
+	_layout_panel.prop_position_changed.connect(func(pos: Vector3) -> void:
+		if _layout_mode.selection_kind() == LayoutMode.SelKind.PROP:
+			_props_store.set_position(_layout_mode.selection_index(), pos)
+			_layout_mode.sync_gizmo_to_selection())
 	_layout_panel.sync_kind(_layout_mode.get_kind())
 	if _props_store.count() > 0 or _water_store.count() > 0:
 		_toasts.show_toast("Layout: %d prop(s), %d water volume(s)" % [
@@ -852,6 +869,8 @@ func _shutdown() -> void:
 			_settings.sculpt_size = _sculpt_brush.size
 			_settings.sculpt_strength = _sculpt_brush.strength
 			_settings.sculpt_gamma = _sculpt_brush.gamma
+			_settings.sculpt_terrace_step = _sculpt_mode.terrace_step
+			_settings.sculpt_feather_width = _sculpt_mode.feather_width
 			_settings.mat_tool = _material_mode.get_tool()
 			_settings.mat_size = _material_brush.size
 			_settings.mat_strength = _material_brush.strength
@@ -1407,6 +1426,211 @@ func _run_world_test(report_path: String) -> void:
 		await get_tree().process_frame
 	_save_screenshot(report_path + ".png")
 	_shutdown()
+
+
+## Visual before/after demo of the new tools (`brushdemo=<png prefix>`).
+func _run_brush_demo(prefix: String) -> void:
+	for i: int in 30:
+		await get_tree().process_frame
+	_set_mode(MODE_SCULPT)
+	var frame := func(eye: Vector3, target: Vector3) -> void:
+		_camera.jump_to(Transform3D.IDENTITY.translated(eye).looking_at(target, Vector3.UP))
+	var shot := func(name: String) -> void:
+		for i: int in 8:
+			await get_tree().process_frame
+		_save_screenshot("%s_%s.png" % [prefix, name])
+
+	# Stage 1: a hill and flat ground — then Ramp between them.
+	_sculpt_brush.size = 70.0
+	_sculpt_brush.strength = 1.0
+	await _sculpt_mode.debug_stroke(TerrainEditorDriver.Tool.RAISE,
+		Vector3(350, 0, 350), Vector3(350, 0, 350), 45)
+	frame.call(Vector3(560, 110, 560), Vector3(400, 15, 400))
+	await shot.call("1_before_ramp")
+	var hill_h: float = _terrain.data.get_height(Vector3(350, 0, 350))
+	_sculpt_brush.size = 36.0
+	_sculpt_mode.debug_ramp(
+		Vector3(480, _terrain.data.get_height(Vector3(480, 0, 480)), 480),
+		Vector3(350, hill_h, 350))
+	await shot.call("2_ramp")
+
+	# Stage 2: Terrace a fresh hill.
+	_sculpt_brush.size = 70.0
+	await _sculpt_mode.debug_stroke(TerrainEditorDriver.Tool.RAISE,
+		Vector3(540, 0, 290), Vector3(540, 0, 290), 45)
+	frame.call(Vector3(650, 90, 400), Vector3(540, 20, 290))
+	await shot.call("3_before_terrace")
+	_sculpt_mode.terrace_step = 6.0
+	_sculpt_brush.size = 90.0
+	await _sculpt_mode.debug_stroke(TerrainEditorDriver.Tool.TERRACE,
+		Vector3(540, 0, 290), Vector3(540, 0, 290), 50)
+	await shot.call("4_terrace")
+
+	# Stage 3: Blend a jagged spike away.
+	_sculpt_brush.size = 18.0
+	await _sculpt_mode.debug_stroke(TerrainEditorDriver.Tool.MOUNTAIN,
+		Vector3(430, 0, 540), Vector3(450, 0, 560), 30)
+	frame.call(Vector3(520, 70, 640), Vector3(440, 12, 550))
+	await shot.call("5_before_blend")
+	_sculpt_brush.size = 70.0
+	await _sculpt_mode.debug_stroke(TerrainEditorDriver.Tool.BLEND,
+		Vector3(430, 0, 540), Vector3(450, 0, 560), 45)
+	await shot.call("6_blend")
+
+	# Stage 4: hard region seam, then Feather.
+	_sculpt_brush.size = 130.0
+	_sculpt_brush.strength = 1.5
+	await _sculpt_mode.debug_stroke(TerrainEditorDriver.Tool.RAISE,
+		Vector3(990, 0, 470), Vector3(1023, 0, 470), 35)
+	_terrain.data.add_region_blank(Vector2i(1, 0), true)
+	frame.call(Vector3(950, 85, 620), Vector3(1070, 5, 460))
+	await shot.call("7_hard_seam")
+	_sculpt_mode.feather_width = 72.0
+	_sculpt_mode.debug_feather(Vector3(1100, 0, 470))
+	await shot.call("8_feathered")
+	_shutdown()
+
+
+## Post-M5 tools verification: flat start, ramp, terrace, sharpen, blend,
+## seam feather, prop XYZ. Run on a temp worlddir.
+func _run_tools_test(report_path: String) -> void:
+	for i: int in 30:
+		await get_tree().process_frame
+	var report: Dictionary = {}
+	_set_mode(MODE_SCULPT)
+
+	# Flat start.
+	report["flat_height_zero"] = absf(_terrain.data.get_height(Vector3(512, 0, 512))) < 0.001
+	report["flat_regions"] = _terrain.data.get_region_count()
+
+	# Build a hill so ramp/terrace/sharpen have relief to work with.
+	_sculpt_brush.size = 60.0
+	_sculpt_brush.strength = 1.0
+	await _sculpt_mode.debug_stroke(TerrainEditorDriver.Tool.RAISE,
+		Vector3(400, 0, 400), Vector3(400, 0, 400), 40)
+	var hill: float = _terrain.data.get_height(Vector3(400, 0, 400))
+	report["hill_height"] = hill
+
+	# Ramp from flat ground (300,300, h=0) up to the hill top.
+	var a := Vector3(300, _terrain.data.get_height(Vector3(300, 0, 300)), 300)
+	var b := Vector3(400, hill, 400)
+	_sculpt_brush.size = 30.0
+	_sculpt_mode.debug_ramp(a, b)
+	var mid: float = _terrain.data.get_height(Vector3(350, 0, 350))
+	var mid_target: float = (a.y + b.y) * 0.5
+	report["ramp_mid"] = mid
+	report["ramp_mid_target"] = mid_target
+	report["ramp_mid_ok"] = absf(mid - mid_target) < 3.0
+	var monotonic: bool = true
+	var prev: float = -INF
+	for i: int in 5:
+		var t: float = 0.1 + 0.2 * float(i)
+		var h: float = _terrain.data.get_height(a.lerp(b, t))
+		if h < prev - 1.5:
+			monotonic = false
+		prev = h
+	report["ramp_monotonic"] = monotonic
+
+	# Terrace the hill's flank; heights should cluster on step multiples.
+	_sculpt_mode.terrace_step = 5.0
+	_sculpt_brush.size = 80.0
+	await _sculpt_mode.debug_stroke(TerrainEditorDriver.Tool.TERRACE,
+		Vector3(380, 0, 380), Vector3(420, 0, 420), 40)
+	var on_step: int = 0
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	for i: int in 20:
+		var p := Vector3(400 + rng.randf_range(-30, 30), 0, 400 + rng.randf_range(-30, 30))
+		var frac: float = fposmod(_terrain.data.get_height(p), 5.0)
+		if minf(frac, 5.0 - frac) < 1.0:
+			on_step += 1
+	report["terrace_on_step"] = on_step
+	report["terrace_ok"] = on_step >= 14
+
+	# Sharpen recovers a smoothed-away peak (unsharp mask amplifies curvature).
+	var probe := Vector3(700, 0, 700)
+	_sculpt_brush.size = 16.0
+	_sculpt_brush.strength = 0.8
+	await _sculpt_mode.debug_stroke(TerrainEditorDriver.Tool.RAISE, probe, probe, 15)
+	_sculpt_brush.size = 40.0
+	await _sculpt_mode.debug_stroke(TerrainEditorDriver.Tool.SMOOTH, probe, probe, 25)
+	var peak_smoothed: float = _terrain.data.get_height(probe)
+	_sculpt_brush.strength = 1.0
+	await _sculpt_mode.debug_stroke(TerrainEditorDriver.Tool.SHARPEN, probe, probe, 40)
+	var peak_sharpened: float = _terrain.data.get_height(probe)
+	report["sharpen_relief_before"] = peak_smoothed
+	report["sharpen_relief_after"] = peak_sharpened
+	report["sharpen_ok"] = peak_sharpened > peak_smoothed * 1.05
+	_sculpt_brush.strength = 1.0
+
+	# Blend: knock down a sharp spike.
+	_sculpt_brush.size = 20.0
+	await _sculpt_mode.debug_stroke(TerrainEditorDriver.Tool.RAISE,
+		Vector3(600, 0, 600), Vector3(600, 0, 600), 40)
+	var spike: float = _terrain.data.get_height(Vector3(600, 0, 600))
+	_sculpt_brush.size = 60.0
+	await _sculpt_mode.debug_stroke(TerrainEditorDriver.Tool.BLEND,
+		Vector3(600, 0, 600), Vector3(600, 0, 600), 40)
+	var blended: float = _terrain.data.get_height(Vector3(600, 0, 600))
+	report["blend_spike"] = spike
+	report["blend_after"] = blended
+	report["blend_ok"] = blended < spike * 0.8
+
+	# Feather: raise the east edge of region (0,0), add flat region (1,0),
+	# feather — seam midpoint lands halfway, anchors untouched.
+	_sculpt_brush.size = 120.0
+	_sculpt_brush.strength = 1.5
+	await _sculpt_mode.debug_stroke(TerrainEditorDriver.Tool.RAISE,
+		Vector3(1000, 0, 500), Vector3(1023, 0, 500), 30)
+	_terrain.data.add_region_blank(Vector2i(1, 0), true)
+	_sculpt_mode.feather_width = 64.0
+	var a_anchor_pre: float = _terrain.data.get_height(Vector3(959.5, 0, 500))
+	var b_anchor_pre: float = _terrain.data.get_height(Vector3(1088.5, 0, 500))
+	var seam_pre: float = _terrain.data.get_height(Vector3(1024.5, 0, 500))
+	_sculpt_mode.debug_feather(Vector3(1100, 0, 500))
+	var seam_post: float = _terrain.data.get_height(Vector3(1024.5, 0, 500))
+	var seam_target: float = (a_anchor_pre + b_anchor_pre) * 0.5
+	report["feather_seam_pre"] = seam_pre
+	report["feather_seam_post"] = seam_post
+	report["feather_seam_target"] = seam_target
+	report["feather_seam_ok"] = absf(seam_post - seam_target) < 1.5
+	report["feather_anchor_stable"] = absf(
+		_terrain.data.get_height(Vector3(959.5, 0, 500)) - a_anchor_pre) < 0.01
+	_history.undo()
+	report["feather_undo_ok"] = absf(
+		_terrain.data.get_height(Vector3(1024.5, 0, 500)) - seam_pre) < 0.001
+
+	# Prop XYZ manual edit path.
+	_set_mode(MODE_LAYOUT)
+	_props_store.add_prop("hut", Vector3(500, 0, 500), 0.0, 1.0)
+	_layout_mode.debug_select(LayoutMode.SelKind.PROP, 0)
+	_props_store.set_position(0, Vector3(333, 7, 444))
+	_layout_mode.sync_gizmo_to_selection()
+	var disk: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(
+		_settings.world_data_path.path_join("props.json")))
+	var disk_pos: Array = disk["props"][0]["position"]
+	report["prop_xyz_ok"] = (
+		absf(float(disk_pos[0]) - 333.0) < 0.01
+		and absf(float(disk_pos[1]) - 7.0) < 0.01
+		and absf(float(disk_pos[2]) - 444.0) < 0.01)
+
+	report["fps"] = Engine.get_frames_per_second()
+	_write_report(report_path, report)
+	for i: int in 5:
+		await get_tree().process_frame
+	_save_screenshot(report_path + ".png")
+	_shutdown()
+
+
+## Max height difference in a 5-sample cross around a point (local relief).
+func _local_relief(at: Vector3) -> float:
+	var lo: float = INF
+	var hi: float = -INF
+	for offset: Vector2 in [Vector2.ZERO, Vector2(4, 0), Vector2(-4, 0), Vector2(0, 4), Vector2(0, -4)]:
+		var h: float = _terrain.data.get_height(at + Vector3(offset.x, 0, offset.y))
+		lo = minf(lo, h)
+		hi = maxf(hi, h)
+	return hi - lo
 
 
 func _run_diag(report_path: String) -> void:

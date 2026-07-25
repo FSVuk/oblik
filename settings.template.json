@@ -23,7 +23,9 @@
     "tool": 0,
     "size": 30.0,
     "strength": 0.4,
-    "gamma": 1.0
+    "gamma": 1.0,
+    "terrace_step": 4.0,
+    "feather_width": 64.0
   },
   "material": {
     "tool": 5,

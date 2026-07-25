@@ -8,7 +8,16 @@ extends RefCounted
 ## TEXTURE ADD, tint = COLOR ADD (SUBTRACT erases); stroke = start_operation →
 ## operate(pos, camera_y_rotation) → stop_operation.
 
-enum Tool { RAISE, LOWER, SMOOTH, FLATTEN, MOUNTAIN, PAINT_BASE, SPRAY_OVERLAY, TINT }
+## Append-only: persisted tool ints must stay valid. RAMP/TERRACE/SHARPEN/BLEND
+## added post-M5 (Alex, 2026-07-25) — button-only tools, no hotkeys.
+enum Tool { RAISE, LOWER, SMOOTH, FLATTEN, MOUNTAIN, PAINT_BASE, SPRAY_OVERLAY, TINT,
+	RAMP, TERRACE, SHARPEN, BLEND }
+
+## Terrace and Sharpen run in GDScript image space — cap their footprint.
+const IMAGE_TOOLS: Array = [Tool.TERRACE, Tool.SHARPEN]
+const IMAGE_TOOL_MAX_SIZE: float = 128.0
+const BLEND_STRENGTH_SCALE: float = 3.0
+const RAMP_STEP_FRACTION: float = 0.2
 
 ## Mountains move far more material per dab than hand-sculpting tools.
 const MOUNTAIN_STRENGTH_SCALE: float = 4.0
@@ -27,6 +36,7 @@ var _mountain_index: int = 0
 var _flatten_height: float = 0.0
 var _tint_erase: bool = false
 var _stroking: bool = false
+var _ramp_points: Array = []  # [Vector3 a, Vector3 b] only while applying a ramp
 
 
 func setup(terrain: Terrain3D, brush: BrushState) -> void:
@@ -163,7 +173,37 @@ func _apply() -> void:
 			_editor.set_tool(Terrain3DEditor.COLOR)
 			_editor.set_operation(
 				Terrain3DEditor.SUBTRACT if _tint_erase else Terrain3DEditor.ADD)
+		Tool.RAMP:
+			_editor.set_tool(Terrain3DEditor.SCULPT)
+			_editor.set_operation(Terrain3DEditor.GRADIENT)
+		Tool.BLEND:
+			_editor.set_tool(Terrain3DEditor.SCULPT)
+			_editor.set_operation(Terrain3DEditor.AVERAGE)
+		Tool.TERRACE, Tool.SHARPEN:
+			# Image-space tools never drive the engine; park it on a no-op-ish
+			# state so stray calls stay harmless.
+			_editor.set_tool(Terrain3DEditor.SCULPT)
+			_editor.set_operation(Terrain3DEditor.AVERAGE)
 	_editor.set_brush_data(_build_brush_data())
+
+
+## Two-point ramp (engine GRADIENT): replicates the plugin's
+## gradient_operation_builder walk between the picked points.
+func apply_ramp(a: Vector3, b: Vector3, camera_y_rotation: float) -> void:
+	if _editor == null or _stroking or a.distance_to(b) < 0.5:
+		return
+	_ramp_points = [a, b]
+	_apply()
+	var dir: Vector3 = (b - a).normalized()
+	var pos: Vector3 = a
+	_editor.start_operation(a)
+	while dir.dot(b - pos) > 0.0:
+		_editor.operate(pos, camera_y_rotation)
+		pos += dir * _brush.size * RAMP_STEP_FRACTION
+	_editor.operate(b, camera_y_rotation)
+	_editor.stop_operation()
+	_ramp_points = []
+	_apply()
 
 
 func _build_brush_data() -> Dictionary:
@@ -171,7 +211,12 @@ func _build_brush_data() -> Dictionary:
 	var shape: Array = _mountains[_mountain_index] if mountain else _circle
 	# BrushState keeps a human 0-2 scale; the engine expects percent (the
 	# plugin's strength slider is 1-100, ALLOW_LARGER) — so 0.33 ≈ editor default.
-	var strength: float = _brush.strength * 100.0 * (MOUNTAIN_STRENGTH_SCALE if mountain else 1.0)
+	var strength_scale: float = 1.0
+	if mountain:
+		strength_scale = MOUNTAIN_STRENGTH_SCALE
+	elif _tool == Tool.BLEND:
+		strength_scale = BLEND_STRENGTH_SCALE
+	var strength: float = _brush.strength * 100.0 * strength_scale
 	return {
 		"size": _brush.size,
 		"strength": strength,
@@ -185,7 +230,7 @@ func _build_brush_data() -> Dictionary:
 		# Region lifecycle is explicit and arrives in M3 — never create regions
 		# as a sculpting side effect.
 		"auto_regions": false,
-		"gradient_points": [],
+		"gradient_points": _ramp_points if not _ramp_points.is_empty() else [],
 		"drawable": false,
 		"enable_texture": true,
 		"asset_id": selected_material_id,

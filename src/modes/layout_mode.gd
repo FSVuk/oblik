@@ -287,6 +287,15 @@ func _set_selection(kind: int, index: int) -> void:
 	selection_changed.emit()
 
 
+## Re-anchor the gizmo after external position edits (manual XYZ spinners).
+func sync_gizmo_to_selection() -> void:
+	match _sel_kind:
+		SelKind.PROP:
+			_gizmo.set_world_pos(_props.get_prop(_sel_index)["position"])
+		SelKind.WATER:
+			_gizmo.set_world_pos(_water_anchor(_sel_index))
+
+
 func _water_anchor(index: int) -> Vector3:
 	var v: Dictionary = _water.get_volume(index)
 	var c: Vector2 = v["center"]

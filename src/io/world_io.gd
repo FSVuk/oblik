@@ -10,8 +10,6 @@ const REGION_SIZE: int = 1024
 ## laterally rescales the entire world (§3). Also stamped into the export
 ## manifest.
 const VERTEX_SPACING: float = 1.0
-const TEST_HEIGHT_SEED: int = 1394
-const TEST_HEIGHT_AMPLITUDE_M: float = 60.0
 
 
 class OpenResult:
@@ -56,7 +54,7 @@ static func open_or_create(settings: AppSettings, parent: Node3D,
 	terrain.data_directory = world_dir
 
 	if terrain.data.get_region_count() == 0 and not skip_bootstrap:
-		_import_test_heightmap(terrain)
+		_create_flat_start(terrain)
 		terrain.data.save_directory(world_dir)
 		result.created = true
 
@@ -65,18 +63,10 @@ static func open_or_create(settings: AppSettings, parent: Node3D,
 	return result
 
 
-## One region of gentle FBM hills so M0 look tests have real terrain to judge.
-## Deterministic seed: recreating a fresh world always yields the same ground.
-static func _import_test_heightmap(terrain: Terrain3D) -> void:
-	var noise := FastNoiseLite.new()
-	noise.seed = TEST_HEIGHT_SEED
-	noise.frequency = 0.0015
-	noise.fractal_octaves = 5
-	var img: Image = Image.create_empty(REGION_SIZE, REGION_SIZE, false, Image.FORMAT_RF)
-	for y: int in REGION_SIZE:
-		for x: int in REGION_SIZE:
-			img.set_pixel(x, y, Color(noise.get_noise_2d(x, y), 0.0, 0.0, 1.0))
-	terrain.data.import_images([img, null, null], Vector3.ZERO, 0.0, TEST_HEIGHT_AMPLITUDE_M)
+## Fresh worlds start totally flat at 0 m (Alex, 2026-07-25 — replaced the
+## M0-era FBM look-test hills): one blank region at the origin.
+static func _create_flat_start(terrain: Terrain3D) -> void:
+	terrain.data.add_region_blank(Vector2i.ZERO, true)
 
 
 ## Spawn looking at the center of the first active region, from a raised

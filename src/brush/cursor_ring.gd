@@ -23,10 +23,20 @@ const TOOL_COLORS: Dictionary = {
 	TerrainEditorDriver.Tool.PAINT_BASE: Color(0.95, 0.75, 0.35),
 	TerrainEditorDriver.Tool.SPRAY_OVERLAY: Color(0.45, 0.90, 0.80),
 	TerrainEditorDriver.Tool.TINT: Color(0.95, 0.55, 0.75),
+	TerrainEditorDriver.Tool.RAMP: Color(1.0, 0.75, 0.35),
+	TerrainEditorDriver.Tool.TERRACE: Color(0.85, 0.78, 0.55),
+	TerrainEditorDriver.Tool.SHARPEN: Color(0.70, 0.85, 1.0),
+	TerrainEditorDriver.Tool.BLEND: Color(0.80, 0.75, 0.95),
 }
+
+const ANCHOR_COLOR := Color(1.0, 0.65, 0.2, 0.95)
+const LINE_SEGMENT_M: float = 4.0
 
 var _terrain: Terrain3D = null
 var _ring_mesh: ImmediateMesh = null
+## Two-point tools (Ramp) park their first point here; a marker + a
+## terrain-conforming preview line to the cursor render every frame.
+var _anchor: Variant = null
 
 
 func setup(terrain: Terrain3D) -> void:
@@ -52,21 +62,52 @@ func update_state(hit: Vector3, valid: bool, size_m: float,
 	update_simple(hit, valid, size_m, TOOL_COLORS.get(tool, Color.WHITE))
 
 
+## Two-point tools: show/clear the placed start point (null clears).
+func set_anchor(pos: Variant) -> void:
+	_anchor = pos
+
+
 ## Brush-less cursor for Layout mode: a small placement marker in any color.
 func update_simple(hit: Vector3, valid: bool, size_m: float, base_color: Color) -> void:
-	visible = valid
-	if not valid or _terrain == null:
+	visible = valid or _anchor != null
+	if _terrain == null or not visible:
 		return
 	var color: Color = base_color
 	color.a = RING_ALPHA
-	var radius: float = maxf(size_m * 0.5, 0.6)
-	var width: float = maxf(radius * 0.05, 0.3)
 	_ring_mesh.clear_surfaces()
-	_add_ring(hit, radius, width, color)
-	if radius > CENTER_RADIUS * 4.0:
-		var center_color: Color = color
-		center_color.a = 0.65
-		_add_ring(hit, CENTER_RADIUS, 0.18, center_color)
+	if valid:
+		var radius: float = maxf(size_m * 0.5, 0.6)
+		var width: float = maxf(radius * 0.05, 0.3)
+		_add_ring(hit, radius, width, color)
+		if radius > CENTER_RADIUS * 4.0:
+			var center_color: Color = color
+			center_color.a = 0.65
+			_add_ring(hit, CENTER_RADIUS, 0.18, center_color)
+	if _anchor != null:
+		var a: Vector3 = _anchor
+		_add_ring(a, 2.0, 0.5, ANCHOR_COLOR)
+		_add_ring(a, 0.5, 0.25, ANCHOR_COLOR)
+		if valid:
+			_add_line(a, hit, ANCHOR_COLOR)
+
+
+## Terrain-conforming ribbon between two points (ramp preview).
+func _add_line(from: Vector3, to: Vector3, color: Color) -> void:
+	var flat := Vector2(to.x - from.x, to.z - from.z)
+	var length: float = flat.length()
+	if length < 0.5:
+		return
+	var segments: int = clampi(int(length / LINE_SEGMENT_M), 1, 256)
+	var side := Vector3(-flat.y / length, 0.0, flat.x / length) * 0.4
+	_ring_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+	for i: int in segments + 1:
+		var p: Vector3 = from.lerp(to, float(i) / float(segments))
+		p.y = _ground_y(p, p.y)
+		_ring_mesh.surface_set_color(color)
+		_ring_mesh.surface_add_vertex(p + side)
+		_ring_mesh.surface_set_color(color)
+		_ring_mesh.surface_add_vertex(p - side)
+	_ring_mesh.surface_end()
 
 
 func _add_ring(center: Vector3, radius: float, width: float, color: Color) -> void:

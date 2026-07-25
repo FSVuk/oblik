@@ -385,11 +385,25 @@ produces **zero** new friction notes.
   fields: `vz_world_path`, `sandbox_root`, `world_cameras` (per-world camera memory).
   World switching is an in-place synchronous teardown/reopen (setup-once/
   retarget-only rule; NO await may enter `_switch_world`). **Reset** wipes the
-  active world's terrain/props/water back to fresh seed hills (materials +
+  active world's terrain/props/water back to a flat start (materials +
   textures KEPT, backup rotated unconditionally first, confirm dialog names the
   world — extra warning when it is VZ); **Duplicate** copies the active world to
   a new named sandbox. The driver rebuilds its Terrain3DEditor on every world
   switch (fresh instance; the old one is a plain Object and gets freed).
+*Post-M5 batch (Alex, 2026-07-25):*
+- **Fresh/reset worlds start totally flat at 0 m** (one blank region; the M0-era
+  FBM look-test hills are gone).
+- **Props: manual XYZ position spinners** in the Layout sub-bar (gizmo follows).
+- **Four new sculpt tools, button-only (no hotkeys — frozen table untouched):**
+  Ramp (two-click engine GRADIENT — the plugin's builder walk, empirically
+  verified: midpoint interpolates exactly), Terrace and Sharpen (GDScript
+  image-space via `ImageBrushOps`, size-capped 128 m; Sharpen's unsharp kernel
+  is brush-scale-aware — metre-scale kernels see no curvature on landforms),
+  Blend (multi-tap AVERAGE diffusion, v1). Plus **Feather edges**: one-click
+  L3DT-style blend-depth feathering of a region's seams against all neighbors
+  (width spinner, undoable) — the import-a-tile stitching workflow.
+- Erosion and Clone-stamp brushes: researched (Gaea/Unity refs), deferred to
+  the backlog by Alex's pick.
 
 **Backlog (post-M5, in rough priority):** spline road tool (flatten + paint + tag along a
 path — the single biggest authoring time-saver for a Kenshi-like); procedural operator slot
