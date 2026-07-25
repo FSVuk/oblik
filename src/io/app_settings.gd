@@ -1,0 +1,137 @@
+class_name AppSettings
+extends RefCounted
+## User-local settings (CLAUDE.md §7.2). Lives next to the project (dev) or the
+## executable (exported build), gitignored; settings.template.json is the committed
+## source of defaults and is merged under whatever the user file contains.
+
+const SETTINGS_FILE: String = "settings.json"
+const TEMPLATE_RES: String = "res://settings.template.json"
+
+var version: int = 1
+var world_data_path: String = ""
+var export_path: String = ""
+var autosave_minutes: float = 3.0
+var undo_history: int = 32
+
+var cam_move_speed: float = 24.0
+var cam_boost_multiplier: float = 4.0
+var cam_look_sensitivity: float = 0.25
+var has_camera_transform: bool = false
+var camera_transform: Transform3D = Transform3D.IDENTITY
+
+var hotkey_overrides: Dictionary = {}
+
+var ll_vertex_spacing: float = 1.0
+var ll_nearest_filter: bool = true
+var ll_environment_on: bool = true
+var ll_fog_on: bool = true
+
+
+static func settings_path() -> String:
+	if OS.has_feature("editor"):
+		return ProjectSettings.globalize_path("res://").path_join(SETTINGS_FILE)
+	return OS.get_executable_path().get_base_dir().path_join(SETTINGS_FILE)
+
+
+static func load_or_create() -> AppSettings:
+	var settings := AppSettings.new()
+	var merged: Dictionary = _read_json(TEMPLATE_RES)
+	var user_path: String = settings_path()
+	var first_boot: bool = not FileAccess.file_exists(user_path)
+	if not first_boot:
+		merged = _deep_merge(merged, _read_json(user_path))
+	settings._apply_dict(merged)
+	if first_boot:
+		settings.save()
+	return settings
+
+
+func save() -> void:
+	var out: Dictionary = {
+		"version": version,
+		"world_data_path": world_data_path,
+		"export_path": export_path,
+		"autosave_minutes": autosave_minutes,
+		"undo_history": undo_history,
+		"camera": {
+			"move_speed": cam_move_speed,
+			"boost_multiplier": cam_boost_multiplier,
+			"look_sensitivity": cam_look_sensitivity,
+			"last_transform": _transform_to_array(camera_transform) if has_camera_transform else null,
+		},
+		"hotkey_overrides": hotkey_overrides,
+		"look_lab": {
+			"vertex_spacing": ll_vertex_spacing,
+			"nearest_filter": ll_nearest_filter,
+			"environment_on": ll_environment_on,
+			"fog_on": ll_fog_on,
+		},
+	}
+	var file := FileAccess.open(settings_path(), FileAccess.WRITE)
+	if file == null:
+		push_error("AppSettings: cannot write %s (error %d)" % [settings_path(), FileAccess.get_open_error()])
+		return
+	file.store_string(JSON.stringify(out, "  "))
+	file.close()
+
+
+func _apply_dict(d: Dictionary) -> void:
+	version = int(d.get("version", version))
+	world_data_path = str(d.get("world_data_path", world_data_path))
+	export_path = str(d.get("export_path", export_path))
+	autosave_minutes = float(d.get("autosave_minutes", autosave_minutes))
+	undo_history = int(d.get("undo_history", undo_history))
+	var cam: Dictionary = d.get("camera", {})
+	cam_move_speed = float(cam.get("move_speed", cam_move_speed))
+	cam_boost_multiplier = float(cam.get("boost_multiplier", cam_boost_multiplier))
+	cam_look_sensitivity = float(cam.get("look_sensitivity", cam_look_sensitivity))
+	var last: Variant = cam.get("last_transform", null)
+	if last is Array and (last as Array).size() == 12:
+		camera_transform = _array_to_transform(last)
+		has_camera_transform = true
+	hotkey_overrides = d.get("hotkey_overrides", {})
+	var look: Dictionary = d.get("look_lab", {})
+	ll_vertex_spacing = float(look.get("vertex_spacing", ll_vertex_spacing))
+	ll_nearest_filter = bool(look.get("nearest_filter", ll_nearest_filter))
+	ll_environment_on = bool(look.get("environment_on", ll_environment_on))
+	ll_fog_on = bool(look.get("fog_on", ll_fog_on))
+
+
+static func _read_json(path: String) -> Dictionary:
+	if not FileAccess.file_exists(path):
+		return {}
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		return {}
+	var parsed: Variant = JSON.parse_string(file.get_as_text())
+	file.close()
+	return parsed if parsed is Dictionary else {}
+
+
+static func _deep_merge(base: Dictionary, over: Dictionary) -> Dictionary:
+	var out: Dictionary = base.duplicate(true)
+	for key: Variant in over.keys():
+		if out.get(key) is Dictionary and over[key] is Dictionary:
+			out[key] = _deep_merge(out[key], over[key])
+		else:
+			out[key] = over[key]
+	return out
+
+
+static func _transform_to_array(t: Transform3D) -> Array:
+	var b := t.basis
+	return [
+		b.x.x, b.x.y, b.x.z,
+		b.y.x, b.y.y, b.y.z,
+		b.z.x, b.z.y, b.z.z,
+		t.origin.x, t.origin.y, t.origin.z,
+	]
+
+
+static func _array_to_transform(a: Array) -> Transform3D:
+	var b := Basis(
+		Vector3(a[0], a[1], a[2]),
+		Vector3(a[3], a[4], a[5]),
+		Vector3(a[6], a[7], a[8])
+	)
+	return Transform3D(b.orthonormalized(), Vector3(a[9], a[10], a[11]))

@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "world_data_path": "C:/Users/alexa/Documents/Vanzemla/godot/world/terrain",
+  "export_path": "C:/Users/alexa/Documents/Vanzemla/godot/world/export",
+  "autosave_minutes": 3,
+  "undo_history": 32,
+  "camera": {
+    "move_speed": 24.0,
+    "boost_multiplier": 4.0,
+    "look_sensitivity": 0.25,
+    "last_transform": null
+  },
+  "hotkey_overrides": {},
+  "look_lab": {
+    "vertex_spacing": 1.0,
+    "nearest_filter": true,
+    "environment_on": true,
+    "fog_on": true
+  }
+}

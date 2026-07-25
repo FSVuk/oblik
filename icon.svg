@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <rect x="4" y="4" width="120" height="120" rx="20" fill="#4a4238"/>
+  <path d="M 12 86 L 34 62 L 52 76 L 78 44 L 98 60 L 116 40 L 116 108 A 8 8 0 0 1 108 116 L 20 116 A 8 8 0 0 1 12 108 Z" fill="#5a7d3c"/>
+  <text x="64" y="72" font-family="Georgia, serif" font-size="64" font-weight="bold" fill="#e8e0cc" text-anchor="middle">З</text>
+</svg>

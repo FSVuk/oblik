@@ -1,0 +1,8 @@
+# Godot cache
+.godot/
+
+# User-local settings (template is committed instead — CLAUDE.md §7.2)
+settings.json
+
+# Autosave backups
+*.bak
